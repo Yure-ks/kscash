@@ -17,7 +17,7 @@ public final class KSCashTestes {
     public static void telefoneRegistrado(GameTestHelper ajudante) {
         ResourceLocation telefone = ResourceLocation.fromNamespaceAndPath(KSCash.MOD_ID, "telefone_ks");
         if (!ForgeRegistries.ITEMS.containsKey(telefone)) {
-            ajudante.fail("O item Telefone KS não foi registrado");
+            ajudante.fail("O item Ks phone não foi registrado");
         }
         ajudante.succeed();
     }

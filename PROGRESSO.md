@@ -5,8 +5,8 @@ Cada etapa só começa depois que a anterior for validada.
 | Etapa | Entrega | Situação |
 | --- | --- | --- |
 | 1. Planejamento | Plano técnico | Validada |
-| 2. Estrutura inicial | Projeto Forge e item Telefone KS | Aguardando teste no jogo |
-| 3. Núcleo financeiro e API | Dinheiro, livro-caixa e operações | Pendente |
+| 2. Estrutura inicial | Projeto Forge e item Ks phone | Validada |
+| 3. Núcleo financeiro e API | Dinheiro, livro-caixa e operações | Em andamento |
 | 4. Persistência e contas | Gravação, cópias e comandos de saldo | Pendente |
 | 5. Telefone e apps | Tela inicial, senha e notificações | Pendente |
 | 6. KSbank | Saldo, transferências e extrato | Pendente |
@@ -22,7 +22,7 @@ Cada etapa só começa depois que a anterior for validada.
 **Implementado**
 
 - Projeto Forge 1.20.1 (47.4.32), Java 17.
-- Item Telefone KS, com ícone próprio e aba no modo criativo.
+- Item Ks phone (antes chamado Telefone KS), com ícone próprio e aba no modo criativo.
 - Textos em arquivos de tradução.
 - Pastas da arquitetura (`api`, `nucleo`, `servidor`, `cliente`).
 - Compilação automática no GitHub, com teste em servidor.
@@ -33,10 +33,11 @@ Cada etapa só começa depois que a anterior for validada.
 - Um servidor de teste carrega o mod e confirma que o item `kscash:telefone_ks` está registrado (1 de 1 teste aprovado).
 - O `.jar` final contém o código, o ícone, o modelo, os textos e as informações do mod.
 
-**Pendente**
+**Validado no jogo (27/12/2026)**
 
-- Teste no jogo: o item aparece na aba KScash, com nome e ícone, e o comando `/give @p kscash:telefone_ks` funciona.
-- Confirmar o nome do pacote Java (`io.github.yure_ks.kscash`) e a licença antes da Etapa 3.
+- O item apareceu corretamente.
+- Nome do pacote Java (`io.github.yure_ks.kscash`) e licença (todos os direitos reservados) confirmados.
+- A pedido, o nome exibido passou de "Telefone KS" para "Ks phone" (versão 0.2.1). O identificador `kscash:telefone_ks` não mudou.
 
 **Limites atuais**
 
