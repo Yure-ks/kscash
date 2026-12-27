@@ -41,10 +41,22 @@ repositories {
     minecraft.mavenizer(it)
     maven fg.forgeMaven
     maven fg.minecraftLibsMaven
+    mavenCentral()
 }
 
 dependencies {
     implementation minecraft.dependency("net.minecraftforge:forge:$minecraft_version-$forge_version")
+
+    testImplementation 'junit:junit:4.13.2'
+}
+
+// Testes do núcleo financeiro: rodam sem abrir o jogo, como parte do "build".
+tasks.named('test', Test) {
+    useJUnit()
+    testLogging {
+        events 'passed', 'skipped', 'failed'
+        exceptionFormat = 'full'
+    }
 }
 
 tasks.named('processResources', ProcessResources) {
