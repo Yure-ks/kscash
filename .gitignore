@@ -1,0 +1,17 @@
+# Gradle
+build/
+.gradle/
+
+# IntelliJ e outros editores
+.idea/
+out/
+*.iml
+*.ipr
+*.iws
+.settings/
+.classpath
+.project
+bin/
+
+# Execução local do jogo
+run/
