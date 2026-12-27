@@ -26,6 +26,13 @@ jobs:
       - name: Testar se o mod carrega em um servidor
         run: ./gradlew runGameTestServer --stacktrace
 
+      - name: Conferir o conteúdo do arquivo do mod
+        run: |
+          jar=build/libs/kscash-1.20.1-*[0-9].jar
+          ls -l build/libs
+          unzip -l $jar
+          unzip -p $jar META-INF/mods.toml
+
       - name: Guardar o arquivo do mod
         uses: actions/upload-artifact@v6
         with:
