@@ -6,7 +6,7 @@ Cada etapa só começa depois que a anterior for validada.
 | --- | --- | --- |
 | 1. Planejamento | Plano técnico | Validada |
 | 2. Estrutura inicial | Projeto Forge e item Ks phone | Validada |
-| 3. Núcleo financeiro e API | Dinheiro, livro-caixa e operações | Em andamento |
+| 3. Núcleo financeiro e API | Dinheiro, livro-caixa e operações | Aguardando validação |
 | 4. Persistência e contas | Gravação, cópias e comandos de saldo | Pendente |
 | 5. Telefone e apps | Tela inicial, senha e notificações | Pendente |
 | 6. KSbank | Saldo, transferências e extrato | Pendente |
@@ -43,3 +43,32 @@ Cada etapa só começa depois que a anterior for validada.
 
 - O telefone ainda não faz nada ao ser usado; a tela chega na Etapa 5.
 - Não há receita de fabricação nem entrega ao entrar no mundo; chegam na Etapa 5.
+
+## Etapa 3
+
+**Implementado**
+
+- Dinheiro em centavos inteiros, com formatação e leitura de valores ("K$ 1.234,56").
+- Livro-caixa: todo valor sai de uma conta e entra em outra; só a conta de emissão fica negativa.
+- Operações: saldo inicial, transferência, cobrança, cobrança à distância (aprovar, recusar, cancelar, vencer), crédito com limite diário por mod, estorno, registro de venda, ajuste de administrador, extrato e indicadores.
+- Proteções: pedido repetido não paga duas vezes; operações uma de cada vez; bloqueio se as contas não fecharem.
+- API pública em `api`, com nomes em português, e avisos do Forge antes (cancelável) e depois.
+- Uma economia por servidor ou mundo.
+
+**Limites adotados (podem mudar)**
+
+- Cobrança à distância vale 7 dias de Minecraft; até 20 pendentes por jogador.
+- No máximo K$ 1.000.000.000,00 por operação.
+- Um pedido que falhou também devolve a mesma resposta se repetido; para tentar de novo, o mod usa um código novo.
+
+**Testado (27/12/2026, aqui e no GitHub)**
+
+- 27 testes do núcleo, incluindo várias operações ao mesmo tempo e milhares de operações sorteadas sem criar nem sumir dinheiro.
+- Os testes foram conferidos quebrando o código de propósito em 6 pontos: todas as falhas foram detectadas.
+- 2 testes dentro de um servidor: o item registrado e a API com os avisos do Forge.
+
+**Ainda não feito**
+
+- Nada é gravado: a economia só passa a funcionar dentro do jogo na Etapa 4. Até lá, `KSCashAcesso.obter()` devolve vazio.
+- Registro de apps de outros mods: previsto junto com o telefone (Etapa 5).
+- Cotação e inflação na API: previstas junto com o cálculo (Etapa 8).
