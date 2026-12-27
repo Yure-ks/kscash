@@ -6,8 +6,8 @@ Cada etapa só começa depois que a anterior for validada.
 | --- | --- | --- |
 | 1. Planejamento | Plano técnico | Validada |
 | 2. Estrutura inicial | Projeto Forge e item Ks phone | Validada |
-| 3. Núcleo financeiro e API | Dinheiro, livro-caixa e operações | Aguardando validação |
-| 4. Persistência e contas | Gravação, cópias e comandos de saldo | Pendente |
+| 3. Núcleo financeiro e API | Dinheiro, livro-caixa e operações | Validada |
+| 4. Persistência e contas | Gravação, cópias e comandos de saldo | Em andamento |
 | 5. Telefone e apps | Tela inicial, senha e notificações | Pendente |
 | 6. KSbank | Saldo, transferências e extrato | Pendente |
 | 7. Cédulas e caixa | Notas, séries e bloco | Pendente |
@@ -55,7 +55,7 @@ Cada etapa só começa depois que a anterior for validada.
 - API pública em `api`, com nomes em português, e avisos do Forge antes (cancelável) e depois.
 - Uma economia por servidor ou mundo.
 
-**Limites adotados (podem mudar)**
+**Limites aprovados em 27/12/2026**
 
 - Cobrança à distância vale 7 dias de Minecraft; até 20 pendentes por jogador.
 - No máximo K$ 1.000.000.000,00 por operação.
