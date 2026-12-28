@@ -7,7 +7,7 @@ Cada etapa só começa depois que a anterior for validada.
 | 1. Planejamento | Plano técnico | Validada |
 | 2. Estrutura inicial | Projeto Forge e item Ks phone | Validada |
 | 3. Núcleo financeiro e API | Dinheiro, livro-caixa e operações | Validada |
-| 4. Persistência e contas | Gravação, cópias e comandos de saldo | Em andamento |
+| 4. Persistência e contas | Gravação, cópias e comandos de saldo | Aguardando teste no jogo |
 | 5. Telefone e apps | Tela inicial, senha e notificações | Pendente |
 | 6. KSbank | Saldo, transferências e extrato | Pendente |
 | 7. Cédulas e caixa | Notas, séries e bloco | Pendente |
@@ -69,6 +69,38 @@ Cada etapa só começa depois que a anterior for validada.
 
 **Ainda não feito**
 
-- Nada é gravado: a economia só passa a funcionar dentro do jogo na Etapa 4. Até lá, `KSCashAcesso.obter()` devolve vazio.
+- A gravação e o uso dentro do jogo ficaram para a Etapa 4.
 - Registro de apps de outros mods: previsto junto com o telefone (Etapa 5).
 - Cotação e inflação na API: previstas junto com o cálculo (Etapa 8).
+
+## Etapa 4
+
+**Implementado (versão 0.4.0)**
+
+- A economia inicia junto com o mundo ou servidor e é gravada com ele e quando um jogador sai.
+- Arquivos em `<mundo>/kscash/`: `economia.json`, 5 cópias em `copias/`, histórico por mês (do calendário real) em `historico/`.
+- Gravação em arquivo temporário, que depois substitui o antigo.
+- A conta é aberta com K$ 100 na primeira entrada do jogador.
+- Comandos `/kscash`: `saldo`, `adicionar`, `retirar`, `extrato`, `economia`, `conta migrar`, `teste criar`, `teste transferir`, `copias`, `restaurar`.
+- Cada comando que muda a economia é anotado em `administracao.log`, inclusive os recusados.
+
+**Decisões aprovadas em 27/12/2026**
+
+- Arquivo danificado: o dinheiro fica congelado até um administrador restaurar uma cópia.
+- Migração de conta: passa só o saldo antigo; o saldo inicial do nome novo é retirado.
+
+**Testado (aqui e no GitHub)**
+
+- 41 testes do núcleo e da gravação, incluindo reabrir, arquivo danificado, saldo adulterado, restauração e migração.
+- 3 testes dentro de um servidor: item, API com avisos do Forge, e comandos com gravação e releitura.
+
+**Ainda não testado**
+
+- Entrar e sair com um jogador de verdade e reabrir o mundo (teste do usuário).
+
+**Limites e escolhas a confirmar**
+
+- Por 100 dias de Minecraft ficam guardados os pedidos (proteção contra repetição), as cobranças encerradas e as compras; no jogo, o extrato guarda os 200 movimentos mais recentes por conta. Depois disso, um estorno antigo pode ser recusado. O histórico mensal guarda tudo.
+- `/kscash restaurar` só funciona com a economia bloqueada.
+- Não há comando para apagar um jogador de teste; o dinheiro dele conta no total da economia.
+- Blocos de comando e funções também podem usar `/kscash`, como outros comandos de administrador.

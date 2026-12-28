@@ -19,6 +19,23 @@ O estado de cada etapa está em [PROGRESSO.md](PROGRESSO.md).
 
 No servidor, o mesmo `.jar` vai na pasta `mods` do servidor **e** na de cada jogador.
 
+## Comandos de administrador
+
+Exigem operador no servidor ou "permitir comandos" no mundo de um jogador.
+
+| Comando | O que faz |
+| --- | --- |
+| `/kscash saldo [jogador]` | Mostra o saldo |
+| `/kscash adicionar <jogador> <valor>` | Cria dinheiro na conta |
+| `/kscash retirar <jogador> <valor>` | Retira dinheiro da conta |
+| `/kscash extrato <jogador>` | Últimos 10 movimentos |
+| `/kscash economia` | Contas, total em circulação e conferência |
+| `/kscash conta migrar <antigo> <novo>` | Passa a conta para o nome novo (pede confirmação) |
+| `/kscash teste criar <nome>` | Cria um jogador fictício |
+| `/kscash teste transferir <de> <para> <valor>` | Transfere, com pelo menos um jogador de teste |
+| `/kscash copias` | Lista as cópias de segurança |
+| `/kscash restaurar <número>` | Volta a uma cópia, se a economia estiver bloqueada |
+
 ## Abrir no IntelliJ IDEA
 
 1. Tenha o **JDK 17** instalado.
