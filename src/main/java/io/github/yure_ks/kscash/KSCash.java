@@ -3,6 +3,8 @@ package io.github.yure_ks.kscash;
 import com.mojang.logging.LogUtils;
 import io.github.yure_ks.kscash.conteudo.KSCashAbas;
 import io.github.yure_ks.kscash.conteudo.KSCashItens;
+import io.github.yure_ks.kscash.servidor.EventosServidor;
+import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
@@ -22,6 +24,7 @@ public final class KSCash {
         IEventBus barramento = contexto.getModEventBus();
         KSCashItens.registrar(barramento);
         KSCashAbas.registrar(barramento);
+        MinecraftForge.EVENT_BUS.register(new EventosServidor());
         LOGGER.info("KScash carregado");
     }
 }

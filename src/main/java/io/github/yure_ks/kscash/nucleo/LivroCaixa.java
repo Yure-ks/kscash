@@ -4,10 +4,15 @@ import io.github.yure_ks.kscash.api.IdConta;
 import io.github.yure_ks.kscash.api.Resultado;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 /**
  * Saldos e transações. Só a conta de emissão pode ficar negativa.
@@ -16,7 +21,7 @@ import java.util.UUID;
 final class LivroCaixa {
     private final Map<IdConta, Long> saldos = new HashMap<>();
     private final Map<IdConta, List<Transacao>> extratos = new HashMap<>();
-    private final Map<UUID, Transacao> transacoes = new HashMap<>();
+    private final Map<UUID, Transacao> transacoes = new LinkedHashMap<>();
 
     LivroCaixa() {
         abrir(IdConta.EMISSAO);
@@ -85,7 +90,50 @@ final class LivroCaixa {
         return soma == 0;
     }
 
-    /** Define um saldo sem transação. Reservado para carregar dados salvos (Etapa 4). */
+    Map<IdConta, Long> saldos() {
+        return saldos;
+    }
+
+    /** As transações guardadas, na ordem em que aconteceram. */
+    List<Transacao> todas() {
+        List<Transacao> todas = new ArrayList<>(transacoes.values());
+        todas.sort(Comparator.comparingLong(Transacao::numero));
+        return todas;
+    }
+
+    /** Recoloca uma transação já aplicada, sem mexer nos saldos. */
+    void recolocar(Transacao t) {
+        abrir(t.de());
+        abrir(t.para());
+        extratos.get(t.de()).add(t);
+        extratos.get(t.para()).add(t);
+        transacoes.put(t.id(), t);
+    }
+
+    /**
+     * Esquece transações antigas. Ficam as {@code porConta} mais recentes de cada conta e
+     * as que {@code manter} indicar. Os saldos não mudam.
+     */
+    void podar(int porConta, Predicate<Transacao> manter) {
+        Set<UUID> ficam = new HashSet<>();
+        for (List<Transacao> extrato : extratos.values()) {
+            for (int i = Math.max(0, extrato.size() - porConta); i < extrato.size(); i++) {
+                ficam.add(extrato.get(i).id());
+            }
+        }
+        transacoes.values().removeIf(t -> !ficam.contains(t.id()) && !manter.test(t));
+        for (List<Transacao> extrato : extratos.values()) {
+            extrato.removeIf(t -> !transacoes.containsKey(t.id()));
+        }
+    }
+
+    void limpar() {
+        saldos.clear();
+        extratos.clear();
+        transacoes.clear();
+    }
+
+    /** Define um saldo sem transação. Usado ao carregar dados salvos. */
     void restaurarSaldo(IdConta conta, long valor) {
         abrir(conta);
         saldos.put(conta, valor);

@@ -16,16 +16,22 @@ import io.github.yure_ks.kscash.api.TipoMovimento;
 import io.github.yure_ks.kscash.api.Transferencia;
 import io.github.yure_ks.kscash.api.Venda;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * A única autoridade sobre o dinheiro. Toda mudança de saldo passa por aqui,
@@ -34,6 +40,12 @@ import java.util.regex.Pattern;
 public final class Economia {
     public static final int TAMANHO_MAXIMO_MOTIVO = 100;
     public static final int TAMANHO_MAXIMO_PEDIDO = 128;
+    /** Por quantos dias de Minecraft pedidos, cobranças encerradas e compras ficam guardados. */
+    public static final int DIAS_DE_RETENCAO = 100;
+    /** Quantos movimentos recentes de cada conta ficam guardados, além das compras recentes. */
+    public static final int MOVIMENTOS_POR_CONTA = 200;
+
+    private static final Pattern NOME = Pattern.compile("[A-Za-z0-9_]{1,16}");
 
     private static final Pattern MOD_ID = Pattern.compile("[a-z][a-z0-9_.-]{1,63}");
     private static final System.Logger LOG = System.getLogger("kscash");
@@ -48,7 +60,13 @@ public final class Economia {
     private final Map<UUID, Long> estornado = new HashMap<>();
     private final Map<CreditoDoDia, Long> creditado = new HashMap<>();
     private final Map<Long, Dia> dias = new HashMap<>();
+    /** Contas de jogadores; a ordem vai da vista há mais tempo para a mais recente. */
+    private final Map<IdConta, Cadastro> cadastros = new LinkedHashMap<>();
+    private final List<Transacao> novas = new ArrayList<>();
+    private long proximoNumero = 1;
+    private long modificacoes;
     private boolean bloqueada;
+    private String motivoDoBloqueio;
 
     public Economia(RegrasEconomia regras, Relogio relogio, Vigia vigia) {
         this.regras = regras;
@@ -71,8 +89,14 @@ public final class Economia {
                 return false;
             }
             livro.abrir(conta);
+            Cadastro cadastro = new Cadastro();
+            cadastros.put(conta, cadastro);
+            modificacoes++;
             if (regras.saldoInicial() > 0) {
                 resposta = efetuar(operacao);
+                if (resposta.sucesso()) {
+                    cadastro.saldoInicial = regras.saldoInicial();
+                }
             }
         }
         if (resposta != null && resposta.sucesso()) {
@@ -81,12 +105,173 @@ public final class Economia {
         return true;
     }
 
+    /** Chamado quando um jogador entra: abre a conta na primeira vez e anota o nome. */
+    public boolean registrarJogador(IdConta conta, String nome) {
+        boolean nova = abrirConta(conta);
+        synchronized (this) {
+            Cadastro cadastro = cadastros.remove(conta);
+            if (cadastro != null) {
+                if (!bloqueada && !java.util.Objects.equals(cadastro.nome, nome)) {
+                    modificacoes++;
+                }
+                cadastro.nome = nome;
+                cadastros.put(conta, cadastro);
+            }
+        }
+        return nova;
+    }
+
+    /** Cria um jogador fictício, para testar transferências sozinho. */
+    public Resposta criarContaDeTeste(String nome) {
+        if (nome == null || !NOME.matcher(nome).matches()) {
+            return Resposta.falha(Resultado.PEDIDO_INVALIDO);
+        }
+        IdConta conta = IdConta.jogador(UUID.nameUUIDFromBytes(
+                ("kscash-teste:" + nome.toLowerCase(Locale.ROOT)).getBytes(StandardCharsets.UTF_8)));
+        synchronized (this) {
+            if (bloqueada) {
+                return Resposta.falha(Resultado.BLOQUEADO);
+            }
+            if (procurarPorNome(nome).isPresent() || livro.existe(conta)) {
+                return Resposta.falha(Resultado.PEDIDO_CONFLITANTE);
+            }
+        }
+        registrarJogador(conta, nome);
+        synchronized (this) {
+            cadastros.get(conta).teste = true;
+            modificacoes++;
+        }
+        return Resposta.ok(conta.uuid());
+    }
+
+    /**
+     * Passa o saldo de uma conta antiga para a conta nova do mesmo jogador, que mudou de
+     * nome. O saldo inicial dado à conta nova é retirado, para a troca não gerar dinheiro.
+     * A conta antiga deixa de valer e as cobranças pendentes ligadas a ela são canceladas.
+     * A conta de destino pode ser uma já migrada (o jogador voltou ao nome anterior):
+     * ela volta a valer, sem receber outro saldo inicial.
+     */
+    public Resposta migrar(IdConta antiga, IdConta nova, String administrador) {
+        if (!contaValida(antiga) || !contaValida(nova) || antiga.equals(nova)
+                || administrador == null || administrador.isBlank()) {
+            return Resposta.falha(Resultado.PEDIDO_INVALIDO);
+        }
+        List<Operacao> feitas = new ArrayList<>();
+        List<UUID> ids = new ArrayList<>();
+        synchronized (this) {
+            if (bloqueada) {
+                return Resposta.falha(Resultado.BLOQUEADO);
+            }
+            if (!ativa(antiga) || !livro.existe(nova)) {
+                return Resposta.falha(Resultado.CONTA_INEXISTENTE);
+            }
+            Cadastro velho = cadastros.get(antiga);
+            Cadastro novo = cadastros.get(nova);
+            novo.substituidaPor = null;
+            long saldoAntigo = livro.saldo(antiga);
+            long devolver = aDevolver(antiga, nova);
+            String autor = "admin:" + administrador;
+            if (saldoAntigo > 0) {
+                feitas.add(new Operacao(TipoMovimento.MIGRACAO, autor, antiga, nova,
+                        saldoAntigo, "Migração de conta"));
+            }
+            if (devolver > 0) {
+                feitas.add(new Operacao(TipoMovimento.MIGRACAO, autor, nova, IdConta.EMISSAO,
+                        devolver, "Migração: saldo inicial da conta nova devolvido"));
+            }
+            for (Operacao operacao : feitas) {
+                Resposta resposta = efetuar(operacao);
+                if (!resposta.sucesso()) {
+                    throw new IllegalStateException("Migração falhou: " + resposta.resultado());
+                }
+                ids.add(resposta.id());
+            }
+            velho.substituidaPor = nova;
+            novo.saldoInicial = velho.saldoInicial;
+            velho.saldoInicial = 0;
+            for (Guardada guardada : cobrancas.values()) {
+                if (guardada.situacao == SituacaoCobranca.PENDENTE
+                        && (antiga.equals(guardada.cobranca.pagador())
+                        || antiga.equals(guardada.cobranca.recebedor()))) {
+                    guardada.situacao = SituacaoCobranca.CANCELADA;
+                }
+            }
+            modificacoes++;
+        }
+        for (int i = 0; i < feitas.size(); i++) {
+            avisar(feitas.get(i), ids.get(i));
+        }
+        return Resposta.ok(nova.uuid());
+    }
+
+    /** Com quanto a conta nova ficaria depois de {@link #migrar}. */
+    public synchronized OptionalLong previaDeMigracao(IdConta antiga, IdConta nova) {
+        if (!ativa(antiga) || !livro.existe(nova) || antiga.equals(nova)) {
+            return OptionalLong.empty();
+        }
+        return OptionalLong.of(livro.saldo(antiga) + livro.saldo(nova) - aDevolver(antiga, nova));
+    }
+
+    public synchronized boolean ehTeste(IdConta conta) {
+        Cadastro cadastro = cadastros.get(conta);
+        return cadastro != null && cadastro.teste;
+    }
+
+    private long aDevolver(IdConta antiga, IdConta nova) {
+        return Math.min(cadastros.get(nova).saldoInicial,
+                Math.addExact(livro.saldo(antiga), livro.saldo(nova)));
+    }
+
     public synchronized boolean existe(IdConta conta) {
-        return conta != null && livro.existe(conta);
+        return ativa(conta);
     }
 
     public synchronized OptionalLong saldo(IdConta conta) {
-        return existe(conta) ? OptionalLong.of(livro.saldo(conta)) : OptionalLong.empty();
+        return ativa(conta) ? OptionalLong.of(livro.saldo(conta)) : OptionalLong.empty();
+    }
+
+    /** Se várias contas usaram o nome, vale a de jogador real vista por último. */
+    public synchronized Optional<IdConta> procurarPorNome(String nome) {
+        IdConta achada = null;
+        boolean achadaEhTeste = true;
+        for (Map.Entry<IdConta, Cadastro> entrada : cadastros.entrySet()) {
+            Cadastro cadastro = entrada.getValue();
+            if (cadastro.substituidaPor == null && cadastro.nome != null
+                    && cadastro.nome.equalsIgnoreCase(nome)
+                    && (achada == null || achadaEhTeste || !cadastro.teste)) {
+                achada = entrada.getKey();
+                achadaEhTeste = cadastro.teste;
+            }
+        }
+        return Optional.ofNullable(achada);
+    }
+
+    /** Uma conta já migrada com este nome, para o caso de o jogador voltar a usá-lo. */
+    public synchronized Optional<IdConta> procurarEncerradaPorNome(String nome) {
+        return cadastros.entrySet().stream()
+                .filter(e -> e.getValue().substituidaPor != null
+                        && e.getValue().nome != null
+                        && e.getValue().nome.equalsIgnoreCase(nome))
+                .map(Map.Entry::getKey)
+                .findFirst();
+    }
+
+    /** Nomes das contas que valem, para sugerir nos comandos. */
+    public synchronized List<String> nomes() {
+        return cadastros.values().stream()
+                .filter(c -> c.substituidaPor == null && c.nome != null)
+                .map(c -> c.nome)
+                .distinct()
+                .toList();
+    }
+
+    public synchronized Optional<String> nomeDe(IdConta conta) {
+        Cadastro cadastro = cadastros.get(conta);
+        return cadastro == null ? Optional.empty() : Optional.ofNullable(cadastro.nome);
+    }
+
+    public synchronized int numeroDeContas() {
+        return (int) cadastros.values().stream().filter(c -> c.substituidaPor == null).count();
     }
 
     // ----- Operações dos mods e dos jogadores -----
@@ -97,7 +282,7 @@ public final class Economia {
             return Resposta.falha(erro);
         }
         Operacao operacao = operacaoDa(cobranca);
-        return atender(cobranca.pedido(), new Conteudo("cobrar", cobranca), operacao,
+        return atender(cobranca.pedido(), assinatura("cobrar", cobranca), operacao,
                 () -> efetuar(operacao));
     }
 
@@ -112,7 +297,8 @@ public final class Economia {
         }
         Operacao operacao = new Operacao(TipoMovimento.TRANSFERENCIA, t.pedido().modId(),
                 t.origem(), t.destino(), t.valor(), t.motivo());
-        return atender(t.pedido(), new Conteudo("transferir", t), operacao,
+        return atender(t.pedido(),
+                assinatura("transferir", t.origem(), t.destino(), t.valor(), t.motivo()), operacao,
                 () -> efetuar(operacao));
     }
 
@@ -127,7 +313,8 @@ public final class Economia {
         String modId = credito.pedido().modId();
         Operacao operacao = new Operacao(TipoMovimento.CREDITO, modId, IdConta.EMISSAO,
                 credito.destino(), credito.valor(), credito.motivo());
-        return atender(credito.pedido(), new Conteudo("creditar", credito), operacao, () -> {
+        String assinatura = assinatura("creditar", credito.destino(), credito.valor(), credito.motivo());
+        return atender(credito.pedido(), assinatura, operacao, () -> {
             CreditoDoDia chave = new CreditoDoDia(relogio.dia(), modId);
             long usado = creditado.getOrDefault(chave, 0L);
             if (credito.valor() > regras.limiteCreditoDiarioPorMod() - usado) {
@@ -154,7 +341,8 @@ public final class Economia {
         synchronized (this) {
             original = livro.transacao(estorno.transacao());
         }
-        Conteudo conteudo = new Conteudo("estornar", estorno);
+        String conteudo = assinatura("estornar", estorno.transacao(), estorno.valor(),
+                estorno.motivo());
         if (original == null || original.tipo() != TipoMovimento.COBRANCA) {
             return atender(estorno.pedido(), conteudo, null,
                     () -> Resposta.falha(Resultado.NAO_ENCONTRADA));
@@ -163,8 +351,12 @@ public final class Economia {
             return atender(estorno.pedido(), conteudo, null,
                     () -> Resposta.falha(Resultado.SEM_PERMISSAO));
         }
-        Operacao operacao = new Operacao(TipoMovimento.ESTORNO, modId, original.para(),
-                original.de(), estorno.valor(), estorno.motivo());
+        // Se a conta foi migrada, o dinheiro sai e volta pela conta nova.
+        Operacao operacao;
+        synchronized (this) {
+            operacao = new Operacao(TipoMovimento.ESTORNO, modId, atual(original.para()),
+                    atual(original.de()), estorno.valor(), estorno.motivo());
+        }
         return atender(estorno.pedido(), conteudo, operacao, () -> {
             long jaDevolvido = estornado.getOrDefault(original.id(), 0L);
             if (estorno.valor() > original.valor() - jaDevolvido) {
@@ -187,9 +379,11 @@ public final class Economia {
         if (!valorValido(venda.valor())) {
             return Resposta.falha(Resultado.VALOR_INVALIDO);
         }
-        return atender(venda.pedido(), new Conteudo("venda", venda), null, () -> {
-            if (!livro.existe(venda.comprador())
-                    || (venda.vendedor() != null && !livro.existe(venda.vendedor()))) {
+        String assinatura = assinatura("venda", venda.comprador(), venda.vendedor(),
+                venda.valor(), venda.categoria());
+        return atender(venda.pedido(), assinatura, null, () -> {
+            if (!ativa(venda.comprador())
+                    || (venda.vendedor() != null && !ativa(venda.vendedor()))) {
                 return Resposta.falha(Resultado.CONTA_INEXISTENTE);
             }
             diaDeHoje().vendas += venda.valor();
@@ -204,9 +398,9 @@ public final class Economia {
         if (erro != null) {
             return Resposta.falha(erro);
         }
-        return atender(cobranca.pedido(), new Conteudo("criarCobranca", cobranca), null, () -> {
-            if (!livro.existe(cobranca.pagador())
-                    || (cobranca.recebedor() != null && !livro.existe(cobranca.recebedor()))) {
+        return atender(cobranca.pedido(), assinatura("criarCobranca", cobranca), null, () -> {
+            if (!ativa(cobranca.pagador())
+                    || (cobranca.recebedor() != null && !ativa(cobranca.recebedor()))) {
                 return Resposta.falha(Resultado.CONTA_INEXISTENTE);
             }
             if (cobrancasPendentes(cobranca.pagador()).size() >= regras.maximoCobrancasPendentes()) {
@@ -241,6 +435,7 @@ public final class Economia {
             }
             resposta = efetuar(operacao);
             if (resposta.sucesso()) {
+                modificacoes++;
                 guardada.situacao = SituacaoCobranca.PAGA;
                 guardada.transacao = resposta.id();
             }
@@ -326,29 +521,204 @@ public final class Economia {
 
     /** Confere as contas. Se não fecharem, bloqueia novas operações e devolve false. */
     public synchronized boolean conferir() {
-        if (!livro.integro()) {
-            bloqueada = true;
-            LOG.log(System.Logger.Level.ERROR,
-                    "As contas do KScash não fecham. Operações bloqueadas.");
+        if (!bloqueada && !livro.integro()) {
+            bloquear("as contas não fecham");
         }
         return !bloqueada;
     }
 
+    /** Para de movimentar dinheiro até os dados serem restaurados. */
+    public synchronized void bloquear(String motivo) {
+        bloqueada = true;
+        motivoDoBloqueio = motivo;
+        LOG.log(System.Logger.Level.ERROR, "KScash bloqueado: " + motivo);
+    }
+
+    public synchronized Optional<String> motivoDoBloqueio() {
+        return bloqueada ? Optional.of(motivoDoBloqueio) : Optional.empty();
+    }
+
+    // ----- Gravação -----
+
+    /** Aumenta a cada mudança; serve para saber se é preciso gravar. */
+    public synchronized long modificacoes() {
+        return modificacoes;
+    }
+
+    /** As transações feitas desde a última chamada, para o histórico completo. */
+    public synchronized List<Transacao> drenarNovas() {
+        List<Transacao> drenadas = new ArrayList<>(novas);
+        novas.clear();
+        return drenadas;
+    }
+
+    /** Esquece registros antigos, para o arquivo não crescer sem fim. Saldos não mudam. */
+    public synchronized void podar() {
+        long limite = relogio.dia() - DIAS_DE_RETENCAO;
+        atendidos.values().removeIf(a -> a.dia() < limite);
+        cobrancas.values().forEach(this::expirarSeVenceu);
+        cobrancas.values().removeIf(c -> c.situacao != SituacaoCobranca.PENDENTE
+                && c.diaCriada < limite);
+        creditado.keySet().removeIf(c -> c.dia() < relogio.dia());
+        livro.podar(MOVIMENTOS_POR_CONTA, t -> t.tipo() == TipoMovimento.COBRANCA
+                && t.tick() / Relogio.TICKS_POR_DIA >= limite);
+        estornado.keySet().removeIf(id -> livro.transacao(id) == null);
+    }
+
+    public synchronized Estado exportar() {
+        List<Estado.Conta> contas = new ArrayList<>();
+        livro.saldos().forEach((id, saldo) -> {
+            if (id.doSistema()) {
+                contas.add(new Estado.Conta(id, saldo, null, false, null, 0));
+            }
+        });
+        cadastros.forEach((id, c) -> contas.add(new Estado.Conta(id, livro.saldo(id), c.nome,
+                c.teste, c.substituidaPor, c.saldoInicial)));
+        List<Estado.PedidoFeito> pedidos = atendidos.entrySet().stream()
+                .map(e -> new Estado.PedidoFeito(e.getKey(), e.getValue().assinatura(),
+                        e.getValue().resposta(), e.getValue().dia()))
+                .toList();
+        List<Estado.CobrancaFeita> feitas = cobrancas.entrySet().stream()
+                .map(e -> new Estado.CobrancaFeita(e.getKey(), e.getValue().cobranca,
+                        e.getValue().diaCriada, e.getValue().situacao, e.getValue().transacao))
+                .toList();
+        List<Estado.CreditoFeito> creditos = creditado.entrySet().stream()
+                .map(e -> new Estado.CreditoFeito(e.getKey().dia(), e.getKey().modId(),
+                        e.getValue()))
+                .toList();
+        List<Estado.ResumoDoDia> resumos = dias.entrySet().stream()
+                .map(e -> new Estado.ResumoDoDia(e.getKey(), e.getValue().criado,
+                        e.getValue().removido, e.getValue().vendas, e.getValue().saldoInicial))
+                .toList();
+        return new Estado(contas, livro.todas(), pedidos, feitas, new HashMap<>(estornado),
+                creditos, resumos, proximoNumero);
+    }
+
+    /**
+     * Substitui tudo pelos dados gravados e desfaz o bloqueio.
+     *
+     * @throws IllegalArgumentException se os dados estiverem incompletos ou não fecharem;
+     *                                  nesse caso nada muda
+     */
+    public synchronized void restaurar(Estado estado) {
+        conferirEstado(estado);
+        livro.limpar();
+        cadastros.clear();
+        atendidos.clear();
+        cobrancas.clear();
+        estornado.clear();
+        creditado.clear();
+        dias.clear();
+        novas.clear();
+        for (Estado.Conta c : estado.contas()) {
+            livro.restaurarSaldo(c.id(), c.saldo());
+            if (!c.id().doSistema()) {
+                Cadastro cadastro = new Cadastro();
+                cadastro.nome = c.nome();
+                cadastro.teste = c.teste();
+                cadastro.substituidaPor = c.substituidaPor();
+                cadastro.saldoInicial = c.saldoInicial();
+                cadastros.put(c.id(), cadastro);
+            }
+        }
+        estado.transacoes().forEach(livro::recolocar);
+        estado.pedidos().forEach(p -> atendidos.put(p.pedido(),
+                new Atendido(p.assinatura(), p.resposta(), p.dia())));
+        estado.cobrancas().forEach(c -> {
+            Guardada guardada = new Guardada(c.cobranca(), c.diaCriada());
+            guardada.situacao = c.situacao();
+            guardada.transacao = c.transacao();
+            cobrancas.put(c.id(), guardada);
+        });
+        estornado.putAll(estado.estornado());
+        estado.creditado().forEach(c ->
+                creditado.put(new CreditoDoDia(c.dia(), c.modId()), c.valor()));
+        estado.dias().forEach(d -> {
+            Dia dia = new Dia();
+            dia.criado = d.criado();
+            dia.removido = d.removido();
+            dia.vendas = d.vendas();
+            dia.saldoInicial = d.saldoInicial();
+            dias.put(d.dia(), dia);
+        });
+        proximoNumero = estado.proximoNumero();
+        bloqueada = false;
+        motivoDoBloqueio = null;
+        modificacoes++;
+    }
+
+    /** Recusa dados incompletos ou que não fecham, antes de usá-los. */
+    public static void conferirEstado(Estado estado) {
+        exigir(estado != null && estado.contas() != null && estado.transacoes() != null
+                && estado.pedidos() != null && estado.cobrancas() != null
+                && estado.estornado() != null && estado.creditado() != null
+                && estado.dias() != null, "faltam partes");
+        Map<IdConta, Estado.Conta> contas = new HashMap<>();
+        long soma = 0;
+        for (Estado.Conta c : estado.contas()) {
+            exigir(c != null && c.id() != null && contas.put(c.id(), c) == null,
+                    "conta vazia ou repetida");
+            exigir(c.saldo() >= 0 || c.id().equals(IdConta.EMISSAO), "saldo negativo");
+            soma = Math.addExact(soma, c.saldo());
+        }
+        exigir(soma == 0, "as contas não fecham");
+        exigir(contas.containsKey(IdConta.EMISSAO) && contas.containsKey(IdConta.NOTAS)
+                && contas.containsKey(IdConta.INVESTIMENTOS), "faltam contas do sistema");
+        for (Estado.Conta c : estado.contas()) {
+            exigir(c.substituidaPor() == null || contas.containsKey(c.substituidaPor()),
+                    "migração para conta que não existe");
+        }
+        for (Transacao t : estado.transacoes()) {
+            exigir(t != null && t.id() != null && t.tipo() != null && contas.containsKey(t.de())
+                    && contas.containsKey(t.para()) && t.numero() < estado.proximoNumero(),
+                    "transação incompleta");
+        }
+        exigir(estado.pedidos().stream().allMatch(p -> p != null && p.pedido() != null
+                && p.assinatura() != null && p.resposta() != null), "pedido incompleto");
+        exigir(estado.cobrancas().stream().allMatch(c -> c != null && c.id() != null
+                && c.cobranca() != null && c.cobranca().pedido() != null
+                && c.cobranca().pagador() != null && c.situacao() != null),
+                "cobrança incompleta");
+    }
+
+    private static void exigir(boolean condicao, String problema) {
+        if (!condicao) {
+            throw new IllegalArgumentException(problema);
+        }
+    }
+
     // ----- Consultas -----
 
-    /** Os movimentos mais recentes primeiro. */
+    /**
+     * Os movimentos mais recentes primeiro. Depois de uma migração, inclui o extrato da
+     * conta antiga.
+     */
     public synchronized List<Movimento> historico(IdConta conta, int maximo) {
-        List<Movimento> movimentos = new ArrayList<>();
-        List<Transacao> extrato = conta == null ? List.of() : livro.extrato(conta);
-        for (int i = extrato.size() - 1; i >= 0 && movimentos.size() < maximo; i--) {
-            Transacao t = extrato.get(i);
-            boolean saiu = t.de().equals(conta);
-            IdConta outra = saiu ? t.para() : t.de();
-            movimentos.add(new Movimento(t.id(), t.tipo(), t.tick(),
-                    saiu ? -t.valor() : t.valor(),
-                    outra.doSistema() ? null : outra, t.autor(), t.motivo()));
+        if (conta == null || maximo <= 0) {
+            return new ArrayList<>();
         }
-        return movimentos;
+        Set<IdConta> proprias = new HashSet<>();
+        proprias.add(conta);
+        cadastros.keySet().stream().filter(c -> atual(c).equals(conta)).forEach(proprias::add);
+        Map<UUID, Transacao> juntas = new HashMap<>();
+        for (IdConta propria : proprias) {
+            for (Transacao t : livro.extrato(propria)) {
+                juntas.put(t.id(), t);
+            }
+        }
+        return juntas.values().stream()
+                // A passagem entre contas do mesmo jogador não muda o total dele.
+                .filter(t -> !(proprias.contains(t.de()) && proprias.contains(t.para())))
+                .sorted(Comparator.comparingLong(Transacao::numero).reversed())
+                .limit(maximo)
+                .map(t -> {
+                    boolean saiu = proprias.contains(t.de());
+                    IdConta outra = saiu ? t.para() : t.de();
+                    return new Movimento(t.id(), t.tipo(), t.tick(),
+                            saiu ? -t.valor() : t.valor(),
+                            outra.doSistema() ? null : outra, t.autor(), t.motivo());
+                })
+                .collect(Collectors.toCollection(ArrayList::new));
     }
 
     public synchronized Indicadores indicadores(long dia) {
@@ -368,7 +738,7 @@ public final class Economia {
     }
 
     /** Responde pedidos repetidos, consulta o vigia e executa a ação sob bloqueio. */
-    private Resposta atender(Pedido pedido, Conteudo conteudo, Operacao operacao,
+    private Resposta atender(Pedido pedido, String conteudo, Operacao operacao,
                              Supplier<Resposta> acao) {
         synchronized (this) {
             Resposta anterior = respostaAnterior(pedido, conteudo);
@@ -389,7 +759,8 @@ public final class Economia {
             }
             resposta = permitida ? acao.get() : Resposta.falha(Resultado.CANCELADA);
             if (resposta.resultado() != Resultado.BLOQUEADO) {
-                atendidos.put(pedido, new Atendido(conteudo, resposta));
+                atendidos.put(pedido, new Atendido(conteudo, resposta, relogio.dia()));
+                modificacoes++;
             }
         }
         if (operacao != null && resposta.sucesso()) {
@@ -398,12 +769,12 @@ public final class Economia {
         return resposta;
     }
 
-    private Resposta respostaAnterior(Pedido pedido, Conteudo conteudo) {
+    private Resposta respostaAnterior(Pedido pedido, String conteudo) {
         Atendido atendido = atendidos.get(pedido);
         if (atendido == null) {
             return null;
         }
-        return atendido.conteudo().equals(conteudo)
+        return atendido.assinatura().equals(conteudo)
                 ? atendido.resposta()
                 : Resposta.falha(Resultado.PEDIDO_CONFLITANTE);
     }
@@ -413,13 +784,19 @@ public final class Economia {
         if (bloqueada) {
             return Resposta.falha(Resultado.BLOQUEADO);
         }
-        Transacao t = new Transacao(UUID.randomUUID(), operacao.tipo(), relogio.tick(),
-                operacao.origem(), operacao.destino(), operacao.valor(), operacao.autor(),
-                operacao.motivo());
+        if (!ativa(operacao.origem()) || !ativa(operacao.destino())) {
+            return Resposta.falha(Resultado.CONTA_INEXISTENTE);
+        }
+        Transacao t = new Transacao(proximoNumero, UUID.randomUUID(), operacao.tipo(),
+                relogio.tick(), operacao.origem(), operacao.destino(), operacao.valor(),
+                operacao.autor(), operacao.motivo());
         Resultado resultado = livro.registrar(t);
         if (resultado != Resultado.SUCESSO) {
             return Resposta.falha(resultado);
         }
+        proximoNumero++;
+        modificacoes++;
+        novas.add(t);
         contabilizar(operacao);
         return Resposta.ok(t.id());
     }
@@ -430,6 +807,11 @@ public final class Economia {
         boolean saiuDaEmissao = IdConta.EMISSAO.equals(operacao.origem());
         if (operacao.tipo() == TipoMovimento.SALDO_INICIAL) {
             dia.saldoInicial += valor;
+        } else if (operacao.tipo() == TipoMovimento.MIGRACAO) {
+            // Devolver o saldo inicial desfaz a entrega: não é dinheiro removido da economia.
+            if (IdConta.EMISSAO.equals(operacao.destino())) {
+                dia.saldoInicial -= valor;
+            }
         } else if (operacao.tipo() == TipoMovimento.ESTORNO && saiuDaEmissao) {
             dia.removido -= valor;
         } else if (saiuDaEmissao) {
@@ -470,6 +852,7 @@ public final class Economia {
         expirarSeVenceu(guardada);
         if (guardada.situacao == SituacaoCobranca.PENDENTE) {
             guardada.situacao = situacao;
+            modificacoes++;
         }
         return guardada.situacao == situacao
                 ? Resposta.ok(id)
@@ -481,6 +864,38 @@ public final class Economia {
                 && relogio.dia() - guardada.diaCriada >= regras.validadeCobrancaEmDias()) {
             guardada.situacao = SituacaoCobranca.EXPIRADA;
         }
+    }
+
+    /** Conta que vale: existe e não foi substituída por uma migração. */
+    private boolean ativa(IdConta conta) {
+        if (conta == null || !livro.existe(conta)) {
+            return false;
+        }
+        Cadastro cadastro = cadastros.get(conta);
+        return cadastro == null || cadastro.substituidaPor == null;
+    }
+
+    /** A conta que hoje representa o dono desta, seguindo as migrações. */
+    private IdConta atual(IdConta conta) {
+        Cadastro cadastro = cadastros.get(conta);
+        while (cadastro != null && cadastro.substituidaPor != null) {
+            conta = cadastro.substituidaPor;
+            cadastro = cadastros.get(conta);
+        }
+        return conta;
+    }
+
+    /** Resume os dados de um pedido, para reconhecer repetições mesmo após reabrir o mundo. */
+    private static String assinatura(String operacao, Object... dados) {
+        StringBuilder texto = new StringBuilder(operacao);
+        for (Object dado : dados) {
+            texto.append('\u001f').append(dado);
+        }
+        return texto.toString();
+    }
+
+    private static String assinatura(String operacao, Cobranca c) {
+        return assinatura(operacao, c.pagador(), c.recebedor(), c.valor(), c.motivo());
     }
 
     private Resultado validar(Cobranca c) {
@@ -520,13 +935,17 @@ public final class Economia {
         return dias.computeIfAbsent(relogio.dia(), dia -> new Dia());
     }
 
-    private record Conteudo(String operacao, Object dados) {
-    }
-
-    private record Atendido(Conteudo conteudo, Resposta resposta) {
+    private record Atendido(String assinatura, Resposta resposta, long dia) {
     }
 
     private record CreditoDoDia(long dia, String modId) {
+    }
+
+    private static final class Cadastro {
+        private String nome;
+        private boolean teste;
+        private IdConta substituidaPor;
+        private long saldoInicial;
     }
 
     private static final class Dia {

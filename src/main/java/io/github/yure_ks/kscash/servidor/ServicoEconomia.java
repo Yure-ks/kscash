@@ -1,0 +1,126 @@
+package io.github.yure_ks.kscash.servidor;
+
+import com.mojang.logging.LogUtils;
+import io.github.yure_ks.kscash.api.IdConta;
+import io.github.yure_ks.kscash.api.KSCashAcesso;
+import io.github.yure_ks.kscash.nucleo.Economia;
+import io.github.yure_ks.kscash.nucleo.RegrasEconomia;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.storage.LevelResource;
+import org.slf4j.Logger;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Optional;
+
+/** A economia do mundo aberto. Existe do início ao fim do servidor. */
+public final class ServicoEconomia {
+    private static final Logger LOG = LogUtils.getLogger();
+
+    private static ServicoEconomia atual;
+
+    private final MinecraftServer servidor;
+    private final Path pasta;
+    private final Armazenamento armazenamento;
+    private final Persistencia persistencia;
+
+    private ServicoEconomia(MinecraftServer servidor) {
+        this.servidor = servidor;
+        this.pasta = servidor.getWorldPath(LevelResource.ROOT).resolve("kscash");
+        Economia economia = new Economia(RegrasEconomia.padrao(),
+                () -> servidor.overworld().getGameTime(), new AvisosForge());
+        this.armazenamento = new Armazenamento(pasta);
+        this.persistencia = new Persistencia(economia, armazenamento);
+    }
+
+    public static Optional<ServicoEconomia> atual() {
+        return Optional.ofNullable(atual);
+    }
+
+    static void iniciar(MinecraftServer servidor) {
+        ServicoEconomia servico = new ServicoEconomia(servidor);
+        servico.persistencia.carregar();
+        atual = servico;
+        KSCashAcesso.instalar(new ApiKSCash(servico.economia(), servidor::isSameThread));
+    }
+
+    static void parar() {
+        if (atual != null) {
+            atual.salvar();
+            KSCashAcesso.instalar(null);
+            atual = null;
+        }
+    }
+
+    public Economia economia() {
+        return persistencia.economia();
+    }
+
+    public Path pasta() {
+        return pasta;
+    }
+
+    /** Abre a conta na primeira entrada do jogador e atualiza o nome. */
+    void registrar(ServerPlayer jogador) {
+        economia().registrarJogador(IdConta.jogador(jogador.getUUID()),
+                jogador.getGameProfile().getName());
+    }
+
+    /** Devolve false se a gravação falhou; o servidor continua e tenta de novo depois. */
+    public boolean salvar() {
+        boolean estavaBloqueada = economia().motivoDoBloqueio().isPresent();
+        try {
+            persistencia.salvar();
+        } catch (IOException | RuntimeException erro) {
+            LOG.error("Falha ao gravar os dados do KScash", erro);
+            avisarAdministradores(Component.translatable("kscash.gravacao_falhou",
+                    String.valueOf(erro.getMessage())));
+            return false;
+        }
+        if (!estavaBloqueada) {
+            economia().motivoDoBloqueio().ifPresent(motivo -> avisarAdministradores(
+                    Component.translatable("kscash.bloqueado", motivo)));
+        }
+        return true;
+    }
+
+    /** Registra quem usou um comando que muda a economia, inclusive os recusados. */
+    void anotar(String administrador, String comando, boolean feito) {
+        LOG.info("KScash: {} usou /{} ({})", administrador, comando,
+                feito ? "feito" : "recusado");
+        try {
+            armazenamento.anotarAdministracao(administrador, comando, feito);
+        } catch (IOException erro) {
+            LOG.error("Falha ao anotar a ação do administrador", erro);
+            avisarAdministradores(Component.translatable("kscash.gravacao_falhou",
+                    String.valueOf(erro.getMessage())));
+        }
+    }
+
+    List<Armazenamento.Copia> copias() {
+        return persistencia.copias();
+    }
+
+    /** Devolve null se deu certo, ou o motivo da recusa. */
+    String restaurar(int numero) {
+        try {
+            String recusa = persistencia.restaurar(numero);
+            if (recusa == null) {
+                servidor.getPlayerList().getPlayers().forEach(this::registrar);
+            }
+            return recusa;
+        } catch (IOException erro) {
+            LOG.error("Falha ao restaurar uma cópia do KScash", erro);
+            return String.valueOf(erro.getMessage());
+        }
+    }
+
+    private void avisarAdministradores(Component aviso) {
+        servidor.getPlayerList().getPlayers().stream()
+                .filter(jogador -> jogador.hasPermissions(2))
+                .forEach(jogador -> jogador.sendSystemMessage(aviso));
+    }
+}

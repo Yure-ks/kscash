@@ -3,14 +3,19 @@ package io.github.yure_ks.kscash.teste;
 import io.github.yure_ks.kscash.KSCash;
 import io.github.yure_ks.kscash.api.Cobranca;
 import io.github.yure_ks.kscash.api.IdConta;
+import io.github.yure_ks.kscash.api.KSCashAcesso;
 import io.github.yure_ks.kscash.api.KSCashApi;
 import io.github.yure_ks.kscash.api.Pedido;
 import io.github.yure_ks.kscash.api.Resultado;
 import io.github.yure_ks.kscash.api.evento.KSCashEvento;
 import io.github.yure_ks.kscash.nucleo.Economia;
 import io.github.yure_ks.kscash.nucleo.RegrasEconomia;
+import io.github.yure_ks.kscash.nucleo.Vigia;
 import io.github.yure_ks.kscash.servidor.ApiKSCash;
+import io.github.yure_ks.kscash.servidor.Armazenamento;
 import io.github.yure_ks.kscash.servidor.AvisosForge;
+import io.github.yure_ks.kscash.servidor.Persistencia;
+import io.github.yure_ks.kscash.servidor.ServicoEconomia;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
@@ -21,6 +26,8 @@ import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
 import net.minecraftforge.registries.ForgeRegistries;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -89,5 +96,76 @@ public final class KSCashTestes {
             MinecraftForge.EVENT_BUS.unregister(anotar);
         }
         ajudante.succeed();
+    }
+
+    /** Os comandos mudam os saldos, e o que foi gravado no mundo pode ser lido de novo. */
+    @GameTest(template = "vazio")
+    public static void comandosEGravacao(GameTestHelper ajudante) {
+        MinecraftServer servidor = ajudante.getLevel().getServer();
+        ServicoEconomia servico = ServicoEconomia.atual().orElse(null);
+        if (servico == null || KSCashAcesso.obter().isEmpty()) {
+            ajudante.fail("O KScash não iniciou junto com o servidor");
+            return;
+        }
+        String sufixo = UUID.randomUUID().toString().substring(0, 8);
+        String a = "A_" + sufixo;
+        String b = "B_" + sufixo;
+
+        rodar(ajudante, "kscash teste criar " + a, 1);
+        rodar(ajudante, "kscash teste criar " + b, 1);
+        rodar(ajudante, "kscash adicionar " + a + " 50,00", 1);
+        rodar(ajudante, "kscash retirar " + a + " 20", 1);
+        rodar(ajudante, "kscash teste transferir " + a + " " + b + " K$ 30", 1);
+        rodar(ajudante, "kscash retirar " + a + " 100000", 0);
+        rodar(ajudante, "kscash adicionar " + a + " dez", 0);
+        rodar(ajudante, "kscash saldo " + a, 1);
+        rodar(ajudante, "kscash extrato " + a, 1);
+        rodar(ajudante, "kscash economia", 1);
+        rodar(ajudante, "kscash copias", 1);
+        rodar(ajudante, "kscash restaurar 1", 0);
+
+        conferirSaldo(ajudante, servico.economia(), a, 10_000);
+        conferirSaldo(ajudante, servico.economia(), b, 13_000);
+
+        if (!servico.salvar()) {
+            ajudante.fail("A gravação falhou");
+        }
+        Economia relida = new Economia(RegrasEconomia.padrao(),
+                () -> servidor.overworld().getGameTime(), Vigia.NENHUM);
+        new Persistencia(relida, new Armazenamento(servico.pasta())).carregar();
+        if (relida.motivoDoBloqueio().isPresent()) {
+            ajudante.fail("Não leu o que gravou: " + relida.motivoDoBloqueio().get());
+        }
+        conferirSaldo(ajudante, relida, a, 10_000);
+        conferirSaldo(ajudante, relida, b, 13_000);
+        try {
+            String registro = Files.readString(servico.pasta().resolve("administracao.log"));
+            if (!registro.contains("| /kscash adicionar " + a + " 50,00 | feito")
+                    || !registro.contains("| /kscash retirar " + a + " 100000 | recusado")) {
+                ajudante.fail("Ação de administrador sem registro: " + registro);
+            }
+        } catch (IOException erro) {
+            ajudante.fail("Sem o registro de administração: " + erro);
+        }
+        ajudante.succeed();
+    }
+
+    private static void rodar(GameTestHelper ajudante, String comando, int esperado) {
+        MinecraftServer servidor = ajudante.getLevel().getServer();
+        int resultado = servidor.getCommands()
+                .performPrefixedCommand(servidor.createCommandSourceStack(), comando);
+        if (resultado != esperado) {
+            ajudante.fail("/" + comando + " devolveu " + resultado);
+        }
+    }
+
+    private static void conferirSaldo(GameTestHelper ajudante, Economia economia, String nome,
+                                      long esperado) {
+        long saldo = economia.procurarPorNome(nome)
+                .map(conta -> economia.saldo(conta).orElse(-1))
+                .orElse(-1L);
+        if (saldo != esperado) {
+            ajudante.fail("Saldo de " + nome + ": " + saldo + " em vez de " + esperado);
+        }
     }
 }
