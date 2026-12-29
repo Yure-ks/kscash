@@ -398,7 +398,8 @@ public final class Economia {
         if (erro != null) {
             return Resposta.falha(erro);
         }
-        return atender(cobranca.pedido(), assinatura("criarCobranca", cobranca), null, () -> {
+        boolean[] nova = {false};
+        Resposta criada = atender(cobranca.pedido(), assinatura("criarCobranca", cobranca), null, () -> {
             if (!ativa(cobranca.pagador())
                     || (cobranca.recebedor() != null && !ativa(cobranca.recebedor()))) {
                 return Resposta.falha(Resultado.CONTA_INEXISTENTE);
@@ -408,8 +409,17 @@ public final class Economia {
             }
             UUID id = UUID.randomUUID();
             cobrancas.put(id, new Guardada(cobranca, relogio.dia()));
+            nova[0] = true;
             return Resposta.ok(id);
         });
+        if (nova[0]) {
+            try {
+                vigia.cobrancaCriada(cobranca);
+            } catch (RuntimeException falha) {
+                LOG.log(System.Logger.Level.ERROR, "Falha no aviso de cobrança criada", falha);
+            }
+        }
+        return criada;
     }
 
     /** O próprio pagador aprova; se faltar saldo, a cobrança continua pendente. */
@@ -876,6 +886,10 @@ public final class Economia {
     }
 
     /** A conta que hoje representa o dono desta, seguindo as migrações. */
+    public synchronized IdConta contaAtual(IdConta conta) {
+        return atual(conta);
+    }
+
     private IdConta atual(IdConta conta) {
         Cadastro cadastro = cadastros.get(conta);
         while (cadastro != null && cadastro.substituidaPor != null) {

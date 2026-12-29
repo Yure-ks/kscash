@@ -94,6 +94,23 @@ public class EconomiaTest {
     }
 
     @Test
+    public void avisaUmaVezQuandoACobrancaEhCriada() {
+        java.util.List<Cobranca> avisadas = new java.util.ArrayList<>();
+        Economia propria = new Economia(RegrasEconomia.padrao(), () -> 0, new Vigia() {
+            @Override
+            public void cobrancaCriada(Cobranca cobranca) {
+                avisadas.add(cobranca);
+            }
+        });
+        IdConta pagador = IdConta.jogador(new java.util.UUID(9, 9));
+        propria.abrirConta(pagador);
+        Cobranca cobranca = new Cobranca(new Pedido("loja", "c-1"), pagador, 500, null, "Aluguel");
+        assertTrue(propria.criarCobranca(cobranca).sucesso());
+        assertTrue(propria.criarCobranca(cobranca).sucesso());
+        assertEquals(1, avisadas.size());
+    }
+
+    @Test
     public void contaNovaRecebeSaldoInicialUmaVezSo() {
         assertEquals(10_000, saldo(ana));
         assertFalse(economia.abrirConta(ana));
