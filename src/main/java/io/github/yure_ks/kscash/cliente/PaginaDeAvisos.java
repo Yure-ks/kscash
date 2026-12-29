@@ -44,12 +44,12 @@ final class PaginaDeAvisos extends PaginaDoTelefone {
         int inicio = y;
         for (CaixaDeAvisos.Aviso aviso : avisos) {
             Component texto = TextoDosAvisos.texto(aviso);
-            int linhas = Math.min(4, fonte.split(texto, largura - 10).size());
+            int linhas = Math.min(8, fonte.split(texto, largura - 10).size());
             int altura = 16 + linhas * Desenho.ALTURA_DA_LINHA;
             Desenho.cartao(g, x, y, largura, altura, Desenho.CARTAO);
             Desenho.texto(g, fonte, Component.translatable("kscash.tela.dia",
                     aviso.tick() / 24_000), x + 5, y + 4, Desenho.APAGADO);
-            Desenho.paragrafo(g, fonte, texto, x + 5, y + 14, largura - 10, 4, Desenho.TEXTO, false);
+            Desenho.paragrafo(g, fonte, texto, x + 5, y + 14, largura - 10, 8, Desenho.TEXTO, false);
             y += altura + 3;
         }
         alturaTotal = y - inicio;

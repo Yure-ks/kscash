@@ -82,17 +82,19 @@ final class PaginaDeSenha extends PaginaDoTelefone {
                         y + 8, largura, 2, Desenho.TEXTO, true);
             }
         } else {
-            Desenho.paragrafo(g, fonte,
-                    Component.translatable("kscash.tela.conta_de", estado.nome()), x, y, largura,
-                    1, Desenho.APAGADO, true);
-            Desenho.paragrafo(g, fonte, Component.translatable("kscash.senha.digite"), x, y + 14,
-                    largura, 1, Desenho.TEXTO, true);
+            // O nome vai numa linha própria: junto de "Conta de" ele não cabe.
+            Desenho.paragrafo(g, fonte, Component.translatable("kscash.tela.conta_de"), x, y,
+                    largura, 1, Desenho.APAGADO, true);
+            Desenho.paragrafo(g, fonte, Component.literal(estado.nome()), x, y + 10, largura, 1,
+                    Desenho.TEXTO, true);
+            Desenho.paragrafo(g, fonte, Component.translatable("kscash.senha.digite"), x, y + 25,
+                    largura, 1, Desenho.APAGADO, true);
         }
 
         // Seis posições; as preenchidas ficam verdes, sem mostrar os números.
         int pontos = telefone.esquerda() + (telefone.largura() - (6 * 8 + 5 * 5)) / 2;
         for (int i = 0; i < 6; i++) {
-            Desenho.cartao(g, pontos + i * 13, telefone.topo() + 44, 8, 8,
+            Desenho.cartao(g, pontos + i * 13, telefone.topo() + 46, 8, 8,
                     i < digitado.length() ? Desenho.DESTAQUE : Desenho.CARTAO_CLARO);
         }
 

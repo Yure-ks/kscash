@@ -14,7 +14,7 @@ import java.util.List;
 
 /** Avisos no alto e os apps embaixo. */
 final class PaginaInicial extends PaginaDoTelefone {
-    private static final int CARTAO = 44;
+    private static final int CARTAO = 50;
     private static final int COLUNA = 44;
     private static final int LINHA = 46;
     private static final int ICONE = 28;
@@ -38,10 +38,16 @@ final class PaginaInicial extends PaginaDoTelefone {
                     ? Component.translatable("kscash.tela.avisos_novos", estado.naoLidos())
                     : Component.translatable("kscash.tela.avisos"), x + 5, y + 4,
                     Desenho.DESTAQUE);
-            Desenho.paragrafo(g, fonte, estado.avisos().isEmpty()
-                            ? Component.translatable("kscash.tela.sem_avisos")
-                            : TextoDosAvisos.texto(estado.avisos().get(0)),
-                    x + 5, y + 17, largura - 10, 2, Desenho.TEXTO, false);
+            Component ultimo = estado.avisos().isEmpty()
+                    ? Component.translatable("kscash.tela.sem_avisos")
+                    : TextoDosAvisos.texto(estado.avisos().get(0));
+            Desenho.paragrafo(g, fonte, ultimo, x + 5, y + 16, largura - 10, 3,
+                    Desenho.TEXTO, false);
+            // Reticências no alto do cartão quando o aviso não coube inteiro.
+            if (fonte.split(ultimo, largura - 10).size() > 3) {
+                Desenho.texto(g, fonte, Component.literal("..."), x + largura - 12, y + 4,
+                        Desenho.APAGADO);
+            }
         } else {
             Desenho.paragrafo(g, fonte,
                     Component.translatable("kscash.tela.de_outra_pessoa", estado.nome()),
@@ -71,7 +77,7 @@ final class PaginaInicial extends PaginaDoTelefone {
     }
 
     private int linhaY(Telefone telefone, int indice) {
-        return telefone.topo() + CARTAO + 10 + (indice / COLUNAS - primeiraLinha) * LINHA;
+        return telefone.topo() + CARTAO + 8 + (indice / COLUNAS - primeiraLinha) * LINHA;
     }
 
     @Override
