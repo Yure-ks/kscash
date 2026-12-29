@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "FFF",
+    "FVF",
+    "FRF"
+  ],
+  "key": {
+    "F": { "item": "minecraft:iron_ingot" },
+    "V": { "item": "minecraft:glass" },
+    "R": { "item": "minecraft:redstone" }
+  },
+  "result": { "item": "kscash:telefone_ks" }
+}

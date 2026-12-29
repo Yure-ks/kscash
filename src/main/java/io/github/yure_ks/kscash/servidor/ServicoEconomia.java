@@ -1,10 +1,13 @@
 package io.github.yure_ks.kscash.servidor;
 
 import com.mojang.logging.LogUtils;
+import io.github.yure_ks.kscash.api.Cobranca;
 import io.github.yure_ks.kscash.api.IdConta;
 import io.github.yure_ks.kscash.api.KSCashAcesso;
+import io.github.yure_ks.kscash.api.Operacao;
 import io.github.yure_ks.kscash.nucleo.Economia;
 import io.github.yure_ks.kscash.nucleo.RegrasEconomia;
+import io.github.yure_ks.kscash.nucleo.Vigia;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -15,6 +18,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 /** A economia do mundo aberto. Existe do início ao fim do servidor. */
 public final class ServicoEconomia {
@@ -31,9 +35,34 @@ public final class ServicoEconomia {
         this.servidor = servidor;
         this.pasta = servidor.getWorldPath(LevelResource.ROOT).resolve("kscash");
         Economia economia = new Economia(RegrasEconomia.padrao(),
-                () -> servidor.overworld().getGameTime(), new AvisosForge());
+                () -> servidor.overworld().getGameTime(), new Avisador());
         this.armazenamento = new Armazenamento(pasta);
         this.persistencia = new Persistencia(economia, armazenamento);
+    }
+
+    /** Publica os eventos do Forge e, depois, leva o aviso ao telefone dos envolvidos. */
+    private static final class Avisador implements Vigia {
+        private final AvisosForge forge = new AvisosForge();
+
+        @Override
+        public boolean permitir(Operacao operacao) {
+            return forge.permitir(operacao);
+        }
+
+        @Override
+        public void concluida(Operacao operacao, UUID transacao) {
+            try {
+                forge.concluida(operacao, transacao);
+            } finally {
+                // Um mod com defeito no evento não deixa o jogador sem o aviso.
+                ServicoTelefone.atual().ifPresent(t -> t.operacaoConcluida(operacao));
+            }
+        }
+
+        @Override
+        public void cobrancaCriada(Cobranca cobranca) {
+            ServicoTelefone.atual().ifPresent(t -> t.cobrancaCriada(cobranca));
+        }
     }
 
     public static Optional<ServicoEconomia> atual() {

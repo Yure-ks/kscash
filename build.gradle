@@ -23,6 +23,10 @@ minecraft {
 
         register('client') {
             systemProperty 'forge.enabledGameTestNamespaces', mod_id
+            // Usado só pela compilação automática, para fotografar as telas do telefone.
+            if (providers.gradleProperty('captura').present) {
+                systemProperty 'kscash.captura', 'true'
+            }
         }
 
         register('server') {

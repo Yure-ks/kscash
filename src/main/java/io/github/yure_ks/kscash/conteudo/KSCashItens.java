@@ -12,9 +12,8 @@ public final class KSCashItens {
     private static final DeferredRegister<Item> ITENS =
             DeferredRegister.create(ForgeRegistries.ITEMS, KSCash.MOD_ID);
 
-    /** Por enquanto só o item. A tela do telefone chega na Etapa 5. */
-    public static final RegistryObject<Item> TELEFONE_KS =
-            ITENS.register("telefone_ks", () -> new Item(new Item.Properties().stacksTo(1)));
+    public static final RegistryObject<Item> TELEFONE_KS = ITENS.register("telefone_ks",
+            () -> new TelefoneKSItem(new Item.Properties().stacksTo(1)));
 
     public static void registrar(IEventBus barramento) {
         ITENS.register(barramento);

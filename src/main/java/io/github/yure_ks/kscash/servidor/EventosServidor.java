@@ -19,10 +19,13 @@ public final class EventosServidor {
     @SubscribeEvent
     public void aoIniciar(ServerStartingEvent evento) {
         ServicoEconomia.iniciar(evento.getServer());
+        ServicoEconomia.atual().ifPresent(economia ->
+                ServicoTelefone.iniciar(evento.getServer(), economia));
     }
 
     @SubscribeEvent
     public void aoParar(ServerStoppedEvent evento) {
+        ServicoTelefone.parar();
         ServicoEconomia.parar();
     }
 
@@ -31,6 +34,7 @@ public final class EventosServidor {
     public void aoGravarMundo(LevelEvent.Save evento) {
         if (evento.getLevel() instanceof ServerLevel nivel && nivel.dimension() == Level.OVERWORLD) {
             ServicoEconomia.atual().ifPresent(ServicoEconomia::salvar);
+            ServicoTelefone.atual().ifPresent(ServicoTelefone::salvar);
         }
     }
 
@@ -44,12 +48,18 @@ public final class EventosServidor {
                             .sendSystemMessage(Component.translatable("kscash.bloqueado", motivo)));
                 }
             });
+            // Depois da conta aberta, para o aviso de boas-vindas vir primeiro.
+            ServicoTelefone.atual().ifPresent(telefone -> telefone.jogadorEntrou(jogador));
         }
     }
 
     @SubscribeEvent
     public void aoSair(PlayerEvent.PlayerLoggedOutEvent evento) {
         ServicoEconomia.atual().ifPresent(ServicoEconomia::salvar);
+        ServicoTelefone.atual().ifPresent(telefone -> {
+            telefone.salvar();
+            telefone.jogadorSaiu(evento.getEntity().getUUID());
+        });
     }
 
     @SubscribeEvent

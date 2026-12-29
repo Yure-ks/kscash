@@ -51,6 +51,9 @@ final class Comandos {
                 .then(Commands.literal("economia")
                         .executes(c -> executar(c, Comandos::economia)))
                 .then(Commands.literal("conta")
+                        .then(Commands.literal("redefinir")
+                                .then(conta("jogador")
+                                        .executes(c -> registrando(c, Comandos::redefinirSenha))))
                         .then(Commands.literal("migrar")
                                 .then(conta("antigo").then(conta("novo")
                                         .executes(c -> executar(c, Comandos::previaDeMigracao))
@@ -66,6 +69,8 @@ final class Comandos {
                 .then(Commands.literal("copias")
                         .executes(c -> executar(c, Comandos::copias)))
                 .then(Commands.literal("restaurar")
+                        .then(Commands.literal("senhas")
+                                .executes(c -> registrando(c, Comandos::restaurarSenhas)))
                         .then(Commands.argument("numero",
                                         IntegerArgumentType.integer(1, Armazenamento.COPIAS))
                                 .executes(c -> registrando(c, Comandos::restaurar)))));
@@ -185,6 +190,7 @@ final class Comandos {
             return falhar(c, motivo(resposta.resultado()));
         }
         s.salvar();
+        ServicoTelefone.atual().ifPresent(t -> t.migrar(antiga.get().uuid(), nova.get().uuid()));
         return responder(c, Component.translatable("kscash.migrar.feito", texto(c, "antigo"),
                 texto(c, "novo"),
                 Dinheiro.formatar(s.economia().saldo(nova.get()).orElse(0))), true);
@@ -241,6 +247,29 @@ final class Comandos {
         String recusa = s.restaurar(numero);
         return recusa == null
                 ? responder(c, Component.translatable("kscash.restaurado", numero), true)
+                : falhar(c, Component.translatable("kscash.restaurar.falhou", recusa));
+    }
+
+    private static int redefinirSenha(CommandContext<CommandSourceStack> c, ServicoEconomia s) {
+        Optional<IdConta> conta = procurar(c, s, "jogador");
+        Optional<ServicoTelefone> telefone = ServicoTelefone.atual();
+        if (conta.isEmpty() || telefone.isEmpty()) {
+            return 0;
+        }
+        String nome = texto(c, "jogador");
+        return telefone.get().redefinirSenha(conta.get().uuid())
+                ? responder(c, Component.translatable("kscash.senha.redefinida", nome), true)
+                : falhar(c, Component.translatable("kscash.senha.nao_tem", nome));
+    }
+
+    private static int restaurarSenhas(CommandContext<CommandSourceStack> c, ServicoEconomia s) {
+        Optional<ServicoTelefone> telefone = ServicoTelefone.atual();
+        if (telefone.isEmpty()) {
+            return falhar(c, Component.translatable("kscash.inativo"));
+        }
+        String recusa = telefone.get().restaurarSenhas();
+        return recusa == null
+                ? responder(c, Component.translatable("kscash.senhas.restauradas"), true)
                 : falhar(c, Component.translatable("kscash.restaurar.falhou", recusa));
     }
 
