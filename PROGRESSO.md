@@ -7,7 +7,7 @@ Cada etapa só começa depois que a anterior for validada.
 | 1. Planejamento | Plano técnico | Validada |
 | 2. Estrutura inicial | Projeto Forge e item Ks phone | Validada |
 | 3. Núcleo financeiro e API | Dinheiro, livro-caixa e operações | Validada |
-| 4. Persistência e contas | Gravação, cópias e comandos de saldo | Aguardando teste no jogo |
+| 4. Persistência e contas | Gravação, cópias e comandos de saldo | Validada |
 | 5. Telefone e apps | Tela inicial, senha e notificações | Pendente |
 | 6. KSbank | Saldo, transferências e extrato | Pendente |
 | 7. Cédulas e caixa | Notas, séries e bloco | Pendente |
@@ -94,11 +94,11 @@ Cada etapa só começa depois que a anterior for validada.
 - 41 testes do núcleo e da gravação, incluindo reabrir, arquivo danificado, saldo adulterado, restauração e migração.
 - 3 testes dentro de um servidor: item, API com avisos do Forge, e comandos com gravação e releitura.
 
-**Ainda não testado**
+**Validado no jogo (28/12/2026)**
 
-- Entrar e sair com um jogador de verdade e reabrir o mundo (teste do usuário).
+- O usuário rodou o roteiro e informou que tudo funcionou.
 
-**Limites e escolhas a confirmar**
+**Limites e escolhas mantidos**
 
 - Por 100 dias de Minecraft ficam guardados os pedidos (proteção contra repetição), as cobranças encerradas e as compras; no jogo, o extrato guarda os 200 movimentos mais recentes por conta. Depois disso, um estorno antigo pode ser recusado. O histórico mensal guarda tudo.
 - `/kscash restaurar` só funciona com a economia bloqueada.
