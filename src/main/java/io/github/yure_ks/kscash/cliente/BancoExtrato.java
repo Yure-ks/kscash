@@ -64,10 +64,8 @@ final class BancoExtrato extends PaginaDoTelefone {
             g.drawString(fonte, valor, x + largura - 5 - fonte.width(valor), linhaY + 15,
                     TextosDoBanco.cor(linha.valor()), false);
         }
+        // Os recortes se empilham: ao sair deste, o do telefone volta a valer sozinho.
         g.disableScissor();
-        // O recorte dos apps é um só: depois deste, volta a valer o do telefone.
-        g.enableScissor(telefone.esquerda(), y, telefone.esquerda() + telefone.largura(),
-                y + telefone.altura());
 
         for (int i = 0; i < FILTROS.length; i++) {
             Toque.botao(g, fonte, Component.translatable("kscash.banco.filtro." + FILTROS[i]),

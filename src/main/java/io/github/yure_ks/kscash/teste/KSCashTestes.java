@@ -320,6 +320,11 @@ public final class KSCashTestes {
                 && banco.transferir(semSenha, UUID.randomUUID(), bia.getUUID(), 100, "", "1234")
                         .isEmpty(), "Atendeu sem a senha");
 
+        exigir(ajudante, banco.permitirConsulta(ana.getUUID(), PedidoDoBanco.Acao.ATUALIZAR)
+                && !banco.permitirConsulta(ana.getUUID(), PedidoDoBanco.Acao.ATUALIZAR)
+                && banco.permitirConsulta(ana.getUUID(), PedidoDoBanco.Acao.DESTINATARIOS),
+                "O limite de pedidos repetidos está errado");
+
         List<Destinatarios.Pessoa> pessoas = banco.destinatarios(ana).orElseThrow().pessoas();
         exigir(ajudante, pessoas.stream().anyMatch(p -> p.conta().equals(bia.getUUID()))
                 && pessoas.stream().noneMatch(p -> p.conta().equals(ana.getUUID())),
@@ -409,10 +414,13 @@ public final class KSCashTestes {
         ResultadoDoBanco r = banco.pagar(bia, UUID.randomUUID(), cobranca, "5678").orElseThrow();
         exigir(ajudante, !r.ok(), "Outra conta pagou a cobrança");
         conferirSaldo(ajudante, servico.economia(), nome, 10_000);
+        ResultadoDoBanco paga = banco.pagar(ana, UUID.randomUUID(), cobranca, "1234")
+                .orElseThrow();
+        exigir(ajudante, paga.ok(), "Pagar a cobrança: " + paga);
+        // Pedir de novo devolve o mesmo comprovante, sem tirar dinheiro outra vez.
         r = banco.pagar(ana, UUID.randomUUID(), cobranca, "1234").orElseThrow();
-        exigir(ajudante, r.ok(), "Pagar a cobrança: " + r);
-        r = banco.pagar(ana, UUID.randomUUID(), cobranca, "1234").orElseThrow();
-        exigir(ajudante, !r.ok(), "Pagou a mesma cobrança duas vezes");
+        exigir(ajudante, r.ok() && r.codigo().equals(paga.codigo()),
+                "Segundo pagamento: " + r);
         conferirSaldo(ajudante, servico.economia(), nome, 8_500);
 
         rodar(ajudante, "kscash teste cobrar " + nome + " 500,00", 1);

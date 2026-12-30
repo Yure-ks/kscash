@@ -150,6 +150,7 @@ public final class ServicoTelefone {
         abertos.remove(jogador);
         liberados.remove(jogador);
         ultimaTentativa.remove(jogador);
+        banco.jogadorSaiu(jogador);
     }
 
     /** O primeiro telefone de cada jogador é de graça. */

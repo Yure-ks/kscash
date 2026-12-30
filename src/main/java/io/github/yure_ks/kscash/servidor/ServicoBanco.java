@@ -20,8 +20,11 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.fml.ModList;
 
 import java.util.Comparator;
+import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -33,10 +36,14 @@ public final class ServicoBanco {
     /** Motivo gravado quando a pessoa não escreve mensagem. */
     public static final String SEM_MENSAGEM = "Transferência";
     private static final String MOD = "kscash";
+    /** O menor tempo entre dois pedidos iguais que não usam senha, do mesmo jogador. */
+    private static final long INTERVALO_ENTRE_CONSULTAS = 150;
 
     private final MinecraftServer servidor;
     private final Economia economia;
     private final ServicoTelefone telefone;
+    /** Jogador → quando ele fez cada tipo de pedido pela última vez. */
+    private final Map<UUID, Map<PedidoDoBanco.Acao, Long>> ultimas = new HashMap<>();
 
     ServicoBanco(MinecraftServer servidor, Economia economia, ServicoTelefone telefone) {
         this.servidor = servidor;
@@ -50,6 +57,13 @@ public final class ServicoBanco {
                 || p.acao() == PedidoDoBanco.Acao.TROCAR_SENHA;
         if (usaSenha && !telefone.permitirTentativa(jogador.getUUID())) {
             RedeKSCash.enviar(jogador, falha(p.pedido(), "kscash.senha.erro.aguarde"));
+            return;
+        }
+        // Um jogo modificado não pode pesar o servidor repetindo pedidos sem parar.
+        if (!usaSenha && !permitirConsulta(jogador.getUUID(), p.acao())) {
+            if (p.acao() == PedidoDoBanco.Acao.RECUSAR) {
+                RedeKSCash.enviar(jogador, falha(p.pedido(), "kscash.senha.erro.aguarde"));
+            }
             return;
         }
         switch (p.acao()) {
@@ -67,6 +81,22 @@ public final class ServicoBanco {
             case TROCAR_SENHA -> responder(jogador, p.pedido(),
                     trocarSenha(jogador, p.pedido(), p.senha(), p.novaSenha()));
         }
+    }
+
+    public boolean permitirConsulta(UUID jogador, PedidoDoBanco.Acao acao) {
+        long agora = System.currentTimeMillis();
+        Map<PedidoDoBanco.Acao, Long> feitas =
+                ultimas.computeIfAbsent(jogador, j -> new EnumMap<>(PedidoDoBanco.Acao.class));
+        Long anterior = feitas.get(acao);
+        if (anterior != null && agora - anterior < INTERVALO_ENTRE_CONSULTAS) {
+            return false;
+        }
+        feitas.put(acao, agora);
+        return true;
+    }
+
+    void jogadorSaiu(UUID jogador) {
+        ultimas.remove(jogador);
     }
 
     private void responder(ServerPlayer jogador, UUID pedido, Optional<ResultadoDoBanco> resultado) {
@@ -99,7 +129,7 @@ public final class ServicoBanco {
     private ContaDoBanco.Pendente pendente(EstadoCobranca estado) {
         Cobranca cobranca = estado.cobranca();
         return new ContaDoBanco.Pendente(estado.id(), cobranca.valor(), cobranca.motivo(),
-                nomeDoMod(cobranca.pedido().modId()), nome(cobranca.recebedor()),
+                cortado(nomeDoMod(cobranca.pedido().modId()), 128), nome(cobranca.recebedor()),
                 economia.venceNoDia(estado.id()).orElse(0));
     }
 
@@ -219,6 +249,11 @@ public final class ServicoBanco {
         return ModList.get().getModContainerById(modId)
                 .map(mod -> mod.getModInfo().getDisplayName())
                 .orElse(modId);
+    }
+
+    /** Um nome de mod comprido demais não pode impedir o envio da lista. */
+    private static String cortado(String texto, int maximo) {
+        return texto.length() <= maximo ? texto : texto.substring(0, maximo);
     }
 
     /** Os primeiros 8 caracteres, para o comprovante. */
