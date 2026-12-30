@@ -8,7 +8,7 @@ Cada etapa só começa depois que a anterior for validada.
 | 2. Estrutura inicial | Projeto Forge e item Ks phone | Validada |
 | 3. Núcleo financeiro e API | Dinheiro, livro-caixa e operações | Validada |
 | 4. Persistência e contas | Gravação, cópias e comandos de saldo | Validada |
-| 5. Telefone e apps | Tela inicial, senha e notificações | Aguardando validação no jogo |
+| 5. Telefone e apps | Tela inicial, senha e notificações | Validada |
 | 6. KSbank | Saldo, transferências e extrato | Pendente |
 | 7. Cédulas e caixa | Notas, séries e bloco | Pendente |
 | 8. Bolsa e inflação | Mercado, carteira, gráficos e índice | Pendente |
@@ -131,9 +131,12 @@ Cada etapa só começa depois que a anterior for validada.
 - 6 testes dentro de um servidor (3 novos: telefone e senha, receita, mensagens entre servidor e jogo).
 - Fotos automáticas de 6 telas e do aviso, com dados de exemplo (`.github/workflows/telas.yml`). Elas mostraram dois textos cortados, já corrigidos.
 
+**Validado no jogo (29/12/2026)**
+
+- O usuário rodou o roteiro e informou que está tudo certo.
+
 **Ainda não testado**
 
-- No jogo de verdade: cliques, tecla M, botão direito, fabricação e avisos chegando.
 - Duas pessoas ao mesmo tempo em um servidor (só com jogadores simulados).
 
 **Fica para depois**
@@ -144,4 +147,4 @@ Cada etapa só começa depois que a anterior for validada.
 **Limites**
 
 - Em servidor offline-mode a senha viaja sem criptografia; o telefone avisa para não usar uma senha de verdade.
-- Quem estiver com o seu telefone e errar três vezes bloqueia a conta por 10 minutos, inclusive para você, se ainda não tiver entrado.
+- Quem estiver com o seu telefone e errar três vezes bloqueia a conta por 10 minutos, inclusive para você, se ainda não tiver entrado. Mantido assim na validação.
