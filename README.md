@@ -7,7 +7,7 @@ O estado de cada etapa está em [PROGRESSO.md](PROGRESSO.md).
 ## Baixar o mod compilado
 
 1. Abra a aba **Actions** deste repositório (é preciso estar conectado ao GitHub).
-2. Clique na compilação mais recente com o sinal verde ✅.
+2. Clique na execução mais recente de **Compilar KScash** com o sinal verde ✅.
 3. No fim da página, em **Artifacts**, baixe **kscash-mod**.
 4. Extraia o `.zip`. Dentro está o arquivo `.jar` do mod.
 
@@ -18,6 +18,18 @@ O estado de cada etapa está em [PROGRESSO.md](PROGRESSO.md).
 3. Abra o jogo com o perfil do Forge.
 
 No servidor, o mesmo `.jar` vai na pasta `mods` do servidor **e** na de cada jogador.
+
+## Usar o Ks phone
+
+Cada jogador ganha um na primeira entrada. Abra com o botão direito ou com a tecla **M**. No primeiro acesso ao KSbank, crie uma senha de 4 a 6 números.
+
+Para fabricar outro, na bancada de trabalho:
+
+| | | |
+| --- | --- | --- |
+| Ferro | Ferro | Ferro |
+| Ferro | Vidro | Ferro |
+| Ferro | Redstone | Ferro |
 
 ## Comandos de administrador
 
@@ -31,10 +43,12 @@ Exigem operador no servidor ou "permitir comandos" no mundo de um jogador.
 | `/kscash extrato <jogador>` | Últimos 10 movimentos |
 | `/kscash economia` | Contas, total em circulação e conferência |
 | `/kscash conta migrar <antigo> <novo>` | Passa a conta para o nome novo (pede confirmação) |
+| `/kscash conta redefinir <jogador>` | Apaga a senha do banco; o jogador cria outra |
 | `/kscash teste criar <nome>` | Cria um jogador fictício |
 | `/kscash teste transferir <de> <para> <valor>` | Transfere, com pelo menos um jogador de teste |
 | `/kscash copias` | Lista as cópias de segurança |
 | `/kscash restaurar <número>` | Volta a uma cópia, se a economia estiver bloqueada |
+| `/kscash restaurar senhas` | Volta à cópia das senhas, se o arquivo estiver danificado |
 
 ## Abrir no IntelliJ IDEA
 

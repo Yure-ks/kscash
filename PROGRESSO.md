@@ -8,7 +8,7 @@ Cada etapa só começa depois que a anterior for validada.
 | 2. Estrutura inicial | Projeto Forge e item Ks phone | Validada |
 | 3. Núcleo financeiro e API | Dinheiro, livro-caixa e operações | Validada |
 | 4. Persistência e contas | Gravação, cópias e comandos de saldo | Validada |
-| 5. Telefone e apps | Tela inicial, senha e notificações | Pendente |
+| 5. Telefone e apps | Tela inicial, senha e notificações | Aguardando validação no jogo |
 | 6. KSbank | Saldo, transferências e extrato | Pendente |
 | 7. Cédulas e caixa | Notas, séries e bloco | Pendente |
 | 8. Bolsa e inflação | Mercado, carteira, gráficos e índice | Pendente |
@@ -104,3 +104,44 @@ Cada etapa só começa depois que a anterior for validada.
 - `/kscash restaurar` só funciona com a economia bloqueada.
 - Não há comando para apagar um jogador de teste; o dinheiro dele conta no total da economia.
 - Blocos de comando e funções também podem usar `/kscash`, como outros comandos de administrador.
+
+## Etapa 5
+
+**Implementado (versão 0.5.0)**
+
+- O Ks phone abre com o botão direito ou com a tecla M (trocável nos controles).
+- Visual escuro: dia e hora, avisos, ícones dos apps, botões de voltar e início.
+- Senha do banco de 4 a 6 números, criada só pelo dono e pedida uma vez a cada entrada no mundo. Três erros bloqueiam por 10 minutos e avisam o dono. A senha não é gravada como texto.
+- Avisos no canto da tela, mesmo sem o telefone, e lista dos 30 mais recentes no telefone.
+- Um telefone de graça na primeira entrada. Receita: 7 ferros em volta, 1 vidro no meio e 1 redstone embaixo.
+- Telefone sem dono fica com quem usar primeiro. O de outra pessoa abre a conta dela, com a senha dela.
+- Registro de apps (`api/cliente`), para apps de outros mods aparecerem no telefone.
+- Comandos `/kscash conta redefinir <jogador>` e `/kscash restaurar senhas`.
+
+**Decisões aprovadas em 28/12/2026**
+
+- Visual escuro.
+- Tecla M, além do botão direito.
+- A receita acima.
+- Avisos aparecem mesmo sem o telefone no inventário.
+
+**Testado (29/12/2026, aqui e no GitHub)**
+
+- 54 testes do núcleo e da gravação (13 novos, de senhas e avisos).
+- 6 testes dentro de um servidor (3 novos: telefone e senha, receita, mensagens entre servidor e jogo).
+- Fotos automáticas de 6 telas e do aviso, com dados de exemplo (`.github/workflows/telas.yml`). Elas mostraram dois textos cortados, já corrigidos.
+
+**Ainda não testado**
+
+- No jogo de verdade: cliques, tecla M, botão direito, fabricação e avisos chegando.
+- Duas pessoas ao mesmo tempo em um servidor (só com jogadores simulados).
+
+**Fica para depois**
+
+- Saldo, transferências, extrato e aprovação de cobranças: Etapa 6.
+- Girar a tela do telefone para ver gráficos: Etapa 8, junto com os gráficos.
+
+**Limites**
+
+- Em servidor offline-mode a senha viaja sem criptografia; o telefone avisa para não usar uma senha de verdade.
+- Quem estiver com o seu telefone e errar três vezes bloqueia a conta por 10 minutos, inclusive para você, se ainda não tiver entrado.
