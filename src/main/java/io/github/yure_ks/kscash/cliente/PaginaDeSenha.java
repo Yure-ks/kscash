@@ -13,11 +13,7 @@ import org.lwjgl.glfw.GLFW;
 
 /** Teclado numérico para criar a senha ou entrar. Vale para os apps que pedem senha. */
 final class PaginaDeSenha extends PaginaDoTelefone {
-    private static final String[] TECLAS =
-            {"1", "2", "3", "4", "5", "6", "7", "8", "9", "←", "0", "OK"};
-    private static final int TECLA_LARGURA = 36;
     private static final int TECLA_ALTURA = 20;
-    private static final int VAO = 4;
     private static final int TECLADO_Y = 58;
 
     private final AppDoTelefone app;
@@ -91,38 +87,17 @@ final class PaginaDeSenha extends PaginaDoTelefone {
                     largura, 1, Desenho.APAGADO, true);
         }
 
-        // Seis posições; as preenchidas ficam verdes, sem mostrar os números.
-        int pontos = telefone.esquerda() + (telefone.largura() - (6 * 8 + 5 * 5)) / 2;
-        for (int i = 0; i < 6; i++) {
-            Desenho.cartao(g, pontos + i * 13, telefone.topo() + 46, 8, 8,
-                    i < digitado.length() ? Desenho.DESTAQUE : Desenho.CARTAO_CLARO);
-        }
-
-        for (int i = 0; i < TECLAS.length; i++) {
-            int tx = teclaX(telefone, i);
-            int ty = teclaY(telefone, i);
-            boolean sobre = mouseX >= tx && mouseX < tx + TECLA_LARGURA
-                    && mouseY >= ty && mouseY < ty + TECLA_ALTURA;
-            Desenho.cartao(g, tx, ty, TECLA_LARGURA, TECLA_ALTURA,
-                    sobre ? Desenho.CARTAO_CLARO : Desenho.CARTAO);
-            Desenho.centrado(g, fonte, Component.literal(TECLAS[i]), tx + TECLA_LARGURA / 2,
-                    ty + 6, TECLAS[i].equals("OK") ? Desenho.DESTAQUE : Desenho.TEXTO);
-        }
+        int meio = telefone.esquerda() + telefone.largura() / 2;
+        Toque.pontos(g, meio, telefone.topo() + 46, digitado.length());
+        Toque.teclado(g, fonte, Toque.TECLADO_DE_SENHA, meio, telefone.topo() + TECLADO_Y,
+                TECLA_ALTURA, mouseX, mouseY);
 
         String chave = erro.isEmpty() ? estado.erro() : erro;
         if (!chave.isEmpty()) {
             Desenho.paragrafo(g, fonte, Component.translatable(chave, estado.tentativas()), x,
-                    teclaY(telefone, 9) + TECLA_ALTURA + 3, largura, 2, Desenho.ERRO, true);
+                    telefone.topo() + TECLADO_Y + 4 * TECLA_ALTURA + 3 * 3 + 3, largura, 2,
+                    Desenho.ERRO, true);
         }
-    }
-
-    private static int teclaX(Telefone telefone, int indice) {
-        return telefone.esquerda() + (telefone.largura() - 3 * TECLA_LARGURA - 2 * VAO) / 2
-                + indice % 3 * (TECLA_LARGURA + VAO);
-    }
-
-    private static int teclaY(Telefone telefone, int indice) {
-        return telefone.topo() + TECLADO_Y + indice / 3 * (TECLA_ALTURA + VAO);
     }
 
     @Override
@@ -130,19 +105,18 @@ final class PaginaDeSenha extends PaginaDoTelefone {
         if (!temTeclado(acesso((TelaDoTelefone) telefone))) {
             return false;
         }
-        for (int i = 0; i < TECLAS.length; i++) {
-            int tx = teclaX(telefone, i);
-            int ty = teclaY(telefone, i);
-            if (x >= tx && x < tx + TECLA_LARGURA && y >= ty && y < ty + TECLA_ALTURA) {
-                switch (TECLAS[i]) {
-                    case "←" -> apagar();
-                    case "OK" -> confirmar((TelaDoTelefone) telefone);
-                    default -> acrescentar(TECLAS[i].charAt(0));
-                }
-                return true;
-            }
+        String tecla = Toque.tecla(Toque.TECLADO_DE_SENHA,
+                telefone.esquerda() + telefone.largura() / 2, telefone.topo() + TECLADO_Y,
+                TECLA_ALTURA, x, y);
+        if (tecla == null) {
+            return false;
         }
-        return false;
+        switch (tecla) {
+            case "←" -> apagar();
+            case "OK" -> confirmar((TelaDoTelefone) telefone);
+            default -> acrescentar(tecla.charAt(0));
+        }
+        return true;
     }
 
     @Override

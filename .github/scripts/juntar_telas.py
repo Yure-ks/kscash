@@ -7,7 +7,7 @@ from pathlib import Path
 from PIL import Image
 
 pasta = Path(sys.argv[1])
-fotos = sorted(pasta.glob("kscash-*.png"))
+fotos = sorted(pasta.glob("kscash-*.png"), key=lambda p: int(p.stem.split("-")[1]))
 if not fotos:
     sys.exit("nenhuma foto foi tirada")
 
@@ -23,7 +23,7 @@ for numero, caminho in enumerate(fotos, 1):
     if numero == 1:
         aviso = foto.crop((largura - 340, 0, largura, 80))
 
-colunas = 3
+colunas = 6
 linhas = (len(recortes) + colunas - 1) // colunas
 junta = Image.new("RGB", (colunas * 326, linhas * 486 + 86), (255, 0, 255))
 for i, recorte in enumerate(recortes):

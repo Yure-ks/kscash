@@ -53,6 +53,33 @@ public class TelefoneTest {
     }
 
     @Test
+    public void trocarSenhaExigeAAtual() {
+        Senhas senhas = senhas();
+        assertEquals(Senhas.Resultado.SEM_SENHA, senhas.trocar(ana, "1234", "5678"));
+        senhas.criar(ana, "1234");
+        // Nova senha mal escrita não gasta tentativa.
+        assertEquals(Senhas.Resultado.FORMATO_INVALIDO, senhas.trocar(ana, "0000", "12"));
+        assertEquals(3, senhas.tentativasRestantes(ana));
+        assertEquals(Senhas.Resultado.ERRADA, senhas.trocar(ana, "0000", "5678"));
+        assertEquals(2, senhas.tentativasRestantes(ana));
+        assertEquals(Senhas.Resultado.OK, senhas.trocar(ana, "1234", "5678"));
+        assertEquals(Senhas.Resultado.ERRADA, senhas.conferir(ana, "1234"));
+        assertEquals(Senhas.Resultado.OK, senhas.conferir(ana, "5678"));
+    }
+
+    @Test
+    public void errarATrocaTambemBloqueia() {
+        Senhas senhas = senhas();
+        senhas.criar(ana, "1234");
+        senhas.trocar(ana, "0000", "5678");
+        senhas.trocar(ana, "0000", "5678");
+        assertEquals(Senhas.Resultado.BLOQUEOU, senhas.trocar(ana, "0000", "5678"));
+        assertEquals(Senhas.Resultado.BLOQUEADA, senhas.trocar(ana, "1234", "5678"));
+        agora += Senhas.BLOQUEIO_MILIS;
+        assertEquals(Senhas.Resultado.OK, senhas.conferir(ana, "1234"));
+    }
+
+    @Test
     public void tresErrosBloqueiamPorDezMinutos() {
         Senhas senhas = senhas();
         senhas.criar(ana, "1234");

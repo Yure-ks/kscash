@@ -4,8 +4,11 @@ import io.github.yure_ks.kscash.api.cliente.AppDoTelefone;
 import io.github.yure_ks.kscash.api.cliente.PaginaDoTelefone;
 import io.github.yure_ks.kscash.api.cliente.Telefone;
 import io.github.yure_ks.kscash.nucleo.CaixaDeAvisos;
+import io.github.yure_ks.kscash.rede.ContaDoBanco;
+import io.github.yure_ks.kscash.rede.Destinatarios;
 import io.github.yure_ks.kscash.rede.EstadoDoTelefone;
 import io.github.yure_ks.kscash.rede.PedidoDoTelefone;
+import io.github.yure_ks.kscash.rede.ResultadoDoBanco;
 import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
@@ -32,12 +35,14 @@ final class TelaDoTelefone extends Screen implements Telefone {
     private record Aberta(PaginaDoTelefone pagina, AppDoTelefone app) {
     }
 
-    private final Consumer<PedidoDoTelefone> envio;
+    private final Consumer<Object> envio;
     private final Deque<Aberta> pilha = new ArrayDeque<>();
     private EstadoDoTelefone estado;
     private long recebidoEm;
+    private ContaDoBanco banco;
+    private List<Destinatarios.Pessoa> pessoas;
 
-    TelaDoTelefone(EstadoDoTelefone estado, Consumer<PedidoDoTelefone> envio) {
+    TelaDoTelefone(EstadoDoTelefone estado, Consumer<Object> envio) {
         super(Component.literal("Ks phone"));
         this.envio = envio;
         this.estado = estado;
@@ -55,8 +60,41 @@ final class TelaDoTelefone extends Screen implements Telefone {
         return (int) Math.max(0, estado.segundosBloqueado() - passados);
     }
 
-    void pedir(PedidoDoTelefone pedido) {
+    void pedir(Object pedido) {
         envio.accept(pedido);
+    }
+
+    // ----- KSbank -----
+
+    /** Saldo e extrato recebidos do servidor, ou null se ainda não chegaram. */
+    ContaDoBanco banco() {
+        return banco;
+    }
+
+    /** Quem pode receber dinheiro, ou null se a lista ainda não chegou. */
+    List<Destinatarios.Pessoa> pessoas() {
+        return pessoas;
+    }
+
+    void receber(ContaDoBanco conta) {
+        banco = conta;
+    }
+
+    void receber(Destinatarios lista) {
+        pessoas = lista.pessoas();
+    }
+
+    void receber(ResultadoDoBanco resultado) {
+        if (pagina() instanceof EsperaResultado espera) {
+            espera.resultado(this, resultado);
+        }
+    }
+
+    /** Volta à primeira tela do app aberto, esquecendo o caminho até aqui. */
+    void voltarAoApp() {
+        while (pilha.size() > 2) {
+            pilha.pop();
+        }
     }
 
     void atualizar(EstadoDoTelefone novo) {
@@ -71,7 +109,10 @@ final class TelaDoTelefone extends Screen implements Telefone {
             pilha.pop();
             empilhar(atual.app().pagina().get(), atual.app());
         } else if (!naSenha && novo.acesso() != EstadoDoTelefone.Acesso.LIBERADO) {
+            // Perdeu o acesso (bloqueio ou senha apagada): mostra o motivo na tela de senha.
+            banco = null;
             inicio();
+            abrirApp(atual.app());
         }
     }
 
@@ -277,7 +318,9 @@ final class TelaDoTelefone extends Screen implements Telefone {
         if (pagina().apertar(this, tecla)) {
             return true;
         }
-        if (minecraft != null && (ClienteKSCash.TECLA.matches(tecla, codigo)
+        // Numa tela onde se escreve, M e E são letras e não fecham o telefone.
+        if (minecraft != null && !pagina().usaTeclado()
+                && (ClienteKSCash.TECLA.matches(tecla, codigo)
                 || minecraft.options.keyInventory.matches(tecla, codigo))) {
             onClose();
             return true;

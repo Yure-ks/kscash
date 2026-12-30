@@ -37,6 +37,25 @@ final class Desenho {
         g.drawString(fonte, texto, meio - fonte.width(texto) / 2, y, cor, false);
     }
 
+    /** Texto centrado e maior, para valores; diminui se não couber na largura. */
+    static void grande(GuiGraphics g, Font fonte, Component texto, int meio, int y, int largura,
+                       int cor) {
+        float escala = Math.min(1.5F, (float) largura / Math.max(1, fonte.width(texto)));
+        g.pose().pushPose();
+        g.pose().translate(meio, y, 0);
+        g.pose().scale(escala, escala, 1);
+        g.drawString(fonte, texto, -fonte.width(texto) / 2, 0, cor, false);
+        g.pose().popPose();
+    }
+
+    /** Uma linha só, cortada com reticências se não couber. */
+    static void linha(GuiGraphics g, Font fonte, String texto, int x, int y, int largura,
+                      int cor) {
+        String cabe = fonte.width(texto) <= largura ? texto
+                : fonte.plainSubstrByWidth(texto, largura - fonte.width("...")) + "...";
+        g.drawString(fonte, cabe, x, y, cor, false);
+    }
+
     /** Escreve em várias linhas, até o limite, e devolve o y depois da última. */
     static int paragrafo(GuiGraphics g, Font fonte, Component texto, int x, int y, int largura,
                          int maximoDeLinhas, int cor, boolean centralizado) {

@@ -270,6 +270,23 @@ public final class Economia {
         return cadastro == null ? Optional.empty() : Optional.ofNullable(cadastro.nome);
     }
 
+    /** As contas de jogadores que valem, em ordem alfabética, para as listas na tela. */
+    public synchronized List<ContaNomeada> contasAtivas() {
+        return cadastros.entrySet().stream()
+                .filter(e -> e.getValue().substituidaPor == null && e.getValue().nome != null)
+                .map(e -> new ContaNomeada(e.getKey(), e.getValue().nome, e.getValue().teste))
+                .sorted(Comparator.comparing(ContaNomeada::nome, String.CASE_INSENSITIVE_ORDER)
+                        .thenComparing(c -> c.conta().uuid()))
+                .toList();
+    }
+
+    /** O dia de Minecraft em que uma cobrança deixa de valer. */
+    public synchronized OptionalLong venceNoDia(UUID cobranca) {
+        Guardada guardada = cobrancas.get(cobranca);
+        return guardada == null ? OptionalLong.empty()
+                : OptionalLong.of(guardada.diaCriada + regras.validadeCobrancaEmDias());
+    }
+
     public synchronized int numeroDeContas() {
         return (int) cadastros.values().stream().filter(c -> c.substituidaPor == null).count();
     }

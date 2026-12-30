@@ -24,6 +24,11 @@ public abstract class PaginaDoTelefone {
         return false;
     }
 
+    /** Devolva true numa tela com campo de texto, para as teclas não fecharem o telefone. */
+    public boolean usaTeclado() {
+        return false;
+    }
+
     public boolean apertar(Telefone telefone, int tecla) {
         return false;
     }

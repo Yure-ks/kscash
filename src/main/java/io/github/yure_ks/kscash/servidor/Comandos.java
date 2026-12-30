@@ -5,6 +5,7 @@ import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
+import io.github.yure_ks.kscash.api.Cobranca;
 import io.github.yure_ks.kscash.api.Dinheiro;
 import io.github.yure_ks.kscash.api.IdConta;
 import io.github.yure_ks.kscash.api.Indicadores;
@@ -65,7 +66,10 @@ final class Comandos {
                                         .executes(c -> registrando(c, Comandos::criarTeste))))
                         .then(Commands.literal("transferir")
                                 .then(conta("de").then(conta("para").then(valor()
-                                        .executes(c -> registrando(c, Comandos::transferirTeste)))))))
+                                        .executes(c -> registrando(c, Comandos::transferirTeste))))))
+                        .then(Commands.literal("cobrar")
+                                .then(conta("jogador").then(valor()
+                                        .executes(c -> registrando(c, Comandos::cobrarTeste))))))
                 .then(Commands.literal("copias")
                         .executes(c -> executar(c, Comandos::copias)))
                 .then(Commands.literal("restaurar")
@@ -226,6 +230,23 @@ final class Comandos {
         }
         return responder(c, Component.translatable("kscash.transferido",
                 Dinheiro.formatar(valor.getAsLong()), texto(c, "de"), texto(c, "para")), true);
+    }
+
+    /** Cria uma cobrança como um mod faria, para testar a aprovação no KSbank. */
+    private static int cobrarTeste(CommandContext<CommandSourceStack> c, ServicoEconomia s) {
+        Optional<IdConta> conta = procurar(c, s, "jogador");
+        OptionalLong valor = lerValor(c);
+        if (conta.isEmpty() || valor.isEmpty()) {
+            return 0;
+        }
+        Resposta resposta = s.economia().criarCobranca(new Cobranca(
+                new Pedido("kscash_teste", UUID.randomUUID().toString()), conta.get(),
+                valor.getAsLong(), null, "Cobrança de teste"));
+        if (!resposta.sucesso()) {
+            return falhar(c, motivo(resposta.resultado()));
+        }
+        return responder(c, Component.translatable("kscash.teste.cobranca",
+                Dinheiro.formatar(valor.getAsLong()), texto(c, "jogador")), true);
     }
 
     private static int copias(CommandContext<CommandSourceStack> c, ServicoEconomia s) {

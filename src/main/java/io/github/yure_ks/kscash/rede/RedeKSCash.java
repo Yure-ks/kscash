@@ -17,7 +17,7 @@ import java.util.function.Supplier;
 
 /** A conversa entre o telefone (cliente) e o servidor. */
 public final class RedeKSCash {
-    private static final String VERSAO = "1";
+    private static final String VERSAO = "2";
     public static final SimpleChannel CANAL = NetworkRegistry.newSimpleChannel(
             ResourceLocation.fromNamespaceAndPath(KSCash.MOD_ID, "telefone"),
             () -> VERSAO, VERSAO::equals, VERSAO::equals);
@@ -37,6 +37,26 @@ public final class RedeKSCash {
                 .encoder(AvisoNovo::escrever)
                 .decoder(AvisoNovo::ler)
                 .consumerMainThread(RedeKSCash::aoAvisar)
+                .add();
+        CANAL.messageBuilder(PedidoDoBanco.class, 3, NetworkDirection.PLAY_TO_SERVER)
+                .encoder(PedidoDoBanco::escrever)
+                .decoder(PedidoDoBanco::ler)
+                .consumerMainThread(RedeKSCash::aoPedirAoBanco)
+                .add();
+        CANAL.messageBuilder(ContaDoBanco.class, 4, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(ContaDoBanco::escrever)
+                .decoder(ContaDoBanco::ler)
+                .consumerMainThread(RedeKSCash::aoReceberConta)
+                .add();
+        CANAL.messageBuilder(Destinatarios.class, 5, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(Destinatarios::escrever)
+                .decoder(Destinatarios::ler)
+                .consumerMainThread(RedeKSCash::aoReceberPessoas)
+                .add();
+        CANAL.messageBuilder(ResultadoDoBanco.class, 6, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(ResultadoDoBanco::escrever)
+                .decoder(ResultadoDoBanco::ler)
+                .consumerMainThread(RedeKSCash::aoReceberResultado)
                 .add();
     }
 
@@ -59,6 +79,32 @@ public final class RedeKSCash {
 
     private static void aoAvisar(AvisoNovo aviso, Supplier<NetworkEvent.Context> contexto) {
         DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> RecebedorDoCliente.avisar(aviso));
+    }
+
+    private static void aoPedirAoBanco(PedidoDoBanco pedido,
+                                       Supplier<NetworkEvent.Context> contexto) {
+        ServerPlayer jogador = contexto.get().getSender();
+        if (jogador != null) {
+            ServicoTelefone.atual()
+                    .ifPresent(servico -> servico.banco().atender(jogador, pedido));
+        }
+    }
+
+    private static void aoReceberConta(ContaDoBanco conta,
+                                       Supplier<NetworkEvent.Context> contexto) {
+        DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> RecebedorDoCliente.conta(conta));
+    }
+
+    private static void aoReceberPessoas(Destinatarios pessoas,
+                                         Supplier<NetworkEvent.Context> contexto) {
+        DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
+                () -> () -> RecebedorDoCliente.pessoas(pessoas));
+    }
+
+    private static void aoReceberResultado(ResultadoDoBanco resultado,
+                                           Supplier<NetworkEvent.Context> contexto) {
+        DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
+                () -> () -> RecebedorDoCliente.resultado(resultado));
     }
 
     private RedeKSCash() {

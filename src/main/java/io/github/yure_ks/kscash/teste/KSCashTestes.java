@@ -8,6 +8,7 @@ import io.github.yure_ks.kscash.api.KSCashAcesso;
 import io.github.yure_ks.kscash.api.KSCashApi;
 import io.github.yure_ks.kscash.api.Pedido;
 import io.github.yure_ks.kscash.api.Resultado;
+import io.github.yure_ks.kscash.api.TipoMovimento;
 import io.github.yure_ks.kscash.api.evento.KSCashEvento;
 import io.github.yure_ks.kscash.conteudo.KSCashItens;
 import io.github.yure_ks.kscash.conteudo.TelefoneKSItem;
@@ -16,14 +17,19 @@ import io.github.yure_ks.kscash.nucleo.Economia;
 import io.github.yure_ks.kscash.nucleo.RegrasEconomia;
 import io.github.yure_ks.kscash.nucleo.Vigia;
 import io.github.yure_ks.kscash.rede.AvisoNovo;
+import io.github.yure_ks.kscash.rede.ContaDoBanco;
+import io.github.yure_ks.kscash.rede.Destinatarios;
 import io.github.yure_ks.kscash.rede.EstadoDoTelefone;
+import io.github.yure_ks.kscash.rede.PedidoDoBanco;
 import io.github.yure_ks.kscash.rede.PedidoDoTelefone;
 import io.github.yure_ks.kscash.rede.RespostaDoTelefone;
+import io.github.yure_ks.kscash.rede.ResultadoDoBanco;
 import io.github.yure_ks.kscash.servidor.ApiKSCash;
 import io.github.yure_ks.kscash.servidor.Armazenamento;
 import io.github.yure_ks.kscash.servidor.ArquivoDoTelefone;
 import io.github.yure_ks.kscash.servidor.AvisosForge;
 import io.github.yure_ks.kscash.servidor.Persistencia;
+import io.github.yure_ks.kscash.servidor.ServicoBanco;
 import io.github.yure_ks.kscash.servidor.ServicoEconomia;
 import io.github.yure_ks.kscash.servidor.ServicoTelefone;
 import io.netty.buffer.Unpooled;
@@ -48,6 +54,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
 
@@ -287,6 +294,212 @@ public final class KSCashTestes {
         exigir(ajudante, dados.readableBytes() == 0, "Sobraram bytes no pacote");
         dados.release();
         ajudante.succeed();
+    }
+
+    /** Enviar dinheiro pelo KSbank: senha a cada envio, nada em dobro, bloqueio. */
+    @GameTest(template = "vazio")
+    public static void ksbankTransferencias(GameTestHelper ajudante) {
+        ServicoEconomia servico = ServicoEconomia.atual().orElse(null);
+        ServicoTelefone telefone = ServicoTelefone.atual().orElse(null);
+        if (servico == null || telefone == null) {
+            ajudante.fail("O telefone não iniciou junto com o servidor");
+            return;
+        }
+        ServicoBanco banco = telefone.banco();
+        ServerPlayer ana = jogadorComSenha(ajudante, servico, telefone, "A_", "1234");
+        ServerPlayer bia = jogadorComSenha(ajudante, servico, telefone, "B_", "5678");
+        String nomeDaAna = ana.getGameProfile().getName();
+        String nomeDaBia = bia.getGameProfile().getName();
+
+        // Com o telefone aberto mas sem a senha, o servidor não mostra nem move nada.
+        ServerPlayer semSenha = jogadorFalso(ajudante, servico, "S_");
+        telefone.entregarTelefone(semSenha);
+        telefone.abrirPeloAtalho(semSenha);
+        exigir(ajudante, banco.conta(semSenha).isEmpty()
+                && banco.destinatarios(semSenha).isEmpty()
+                && banco.transferir(semSenha, UUID.randomUUID(), bia.getUUID(), 100, "", "1234")
+                        .isEmpty(), "Atendeu sem a senha");
+
+        List<Destinatarios.Pessoa> pessoas = banco.destinatarios(ana).orElseThrow().pessoas();
+        exigir(ajudante, pessoas.stream().anyMatch(p -> p.conta().equals(bia.getUUID()))
+                && pessoas.stream().noneMatch(p -> p.conta().equals(ana.getUUID())),
+                "A lista de quem recebe está errada");
+
+        UUID pedido = UUID.randomUUID();
+        ResultadoDoBanco r = banco.transferir(ana, pedido, bia.getUUID(), 2_000, "Pizza", "0000")
+                .orElseThrow();
+        exigir(ajudante, !r.ok() && r.erro().equals("kscash.senha.erro.errada")
+                && r.tentativas() == 2, "Senha errada: " + r);
+        conferirSaldo(ajudante, servico.economia(), nomeDaAna, 10_000);
+
+        r = banco.transferir(ana, pedido, bia.getUUID(), 2_000, " Pizza ", "1234").orElseThrow();
+        exigir(ajudante, r.ok() && r.codigo().length() == 8, "Transferência: " + r);
+        ResultadoDoBanco repetido = banco
+                .transferir(ana, pedido, bia.getUUID(), 2_000, "Pizza", "1234").orElseThrow();
+        exigir(ajudante, repetido.ok() && repetido.codigo().equals(r.codigo()),
+                "Pedido repetido: " + repetido);
+        conferirSaldo(ajudante, servico.economia(), nomeDaAna, 8_000);
+        conferirSaldo(ajudante, servico.economia(), nomeDaBia, 12_000);
+        r = banco.transferir(ana, pedido, bia.getUUID(), 3_000, "Pizza", "1234").orElseThrow();
+        exigir(ajudante, !r.ok(), "O mesmo código pagou um valor diferente");
+
+        ContaDoBanco conta = banco.conta(ana).orElseThrow();
+        exigir(ajudante, conta.saldo() == 8_000 && conta.nome().equals(nomeDaAna),
+                "Dados da conta: " + conta.nome() + " " + conta.saldo());
+        exigir(ajudante, conta.extrato().stream().anyMatch(l -> l.valor() == -2_000
+                && l.tipo() == TipoMovimento.TRANSFERENCIA && l.outro().equals(nomeDaBia)
+                && l.motivo().equals("Pizza") && l.codigo().equals(repetido.codigo())),
+                "Extrato: " + conta.extrato());
+
+        // Dados errados são recusados sem mexer no dinheiro.
+        conferirErro(ajudante, banco.transferir(ana, UUID.randomUUID(), bia.getUUID(),
+                1_000_000, "", "1234"), "kscash.resultado.saldo_insuficiente");
+        conferirErro(ajudante, banco.transferir(ana, UUID.randomUUID(), ana.getUUID(), 100, "",
+                "1234"), "kscash.resultado.conta_inexistente");
+        conferirErro(ajudante, banco.transferir(ana, UUID.randomUUID(), UUID.randomUUID(), 100,
+                "", "1234"), "kscash.resultado.conta_inexistente");
+        conferirErro(ajudante, banco.transferir(ana, UUID.randomUUID(), bia.getUUID(), 0, "",
+                "1234"), "kscash.resultado.valor_invalido");
+        conferirErro(ajudante, banco.transferir(ana, UUID.randomUUID(), bia.getUUID(), -500, "",
+                "1234"), "kscash.resultado.valor_invalido");
+        conferirErro(ajudante, banco.transferir(ana, UUID.randomUUID(), bia.getUUID(), 100,
+                "\u00a7cvermelho", "1234"), "kscash.banco.erro.mensagem");
+        conferirSaldo(ajudante, servico.economia(), nomeDaAna, 8_000);
+
+        // Três erros num pagamento bloqueiam e tiram a pessoa da conta.
+        for (int i = 0; i < 2; i++) {
+            conferirErro(ajudante, banco.transferir(bia, UUID.randomUUID(), ana.getUUID(), 100,
+                    "", "0000"), "kscash.senha.erro.errada");
+        }
+        conferirErro(ajudante, banco.transferir(bia, UUID.randomUUID(), ana.getUUID(), 100, "",
+                "0000"), "kscash.senha.erro.bloqueada");
+        exigir(ajudante, banco.conta(bia).isEmpty()
+                && banco.transferir(bia, UUID.randomUUID(), ana.getUUID(), 100, "", "5678")
+                        .isEmpty(), "Continuou com acesso depois do bloqueio");
+        exigir(ajudante, telefone.entrar(bia, "5678").orElseThrow().acesso()
+                == EstadoDoTelefone.Acesso.BLOQUEADO, "Entrou durante o bloqueio");
+        conferirSaldo(ajudante, servico.economia(), nomeDaBia, 12_000);
+        ajudante.succeed();
+    }
+
+    /** Cobranças para aprovar ou recusar, e a troca de senha. */
+    @GameTest(template = "vazio")
+    public static void ksbankCobrancasESenha(GameTestHelper ajudante) {
+        ServicoEconomia servico = ServicoEconomia.atual().orElse(null);
+        ServicoTelefone telefone = ServicoTelefone.atual().orElse(null);
+        if (servico == null || telefone == null) {
+            ajudante.fail("O telefone não iniciou junto com o servidor");
+            return;
+        }
+        ServicoBanco banco = telefone.banco();
+        ServerPlayer ana = jogadorComSenha(ajudante, servico, telefone, "C_", "1234");
+        ServerPlayer bia = jogadorComSenha(ajudante, servico, telefone, "E_", "5678");
+        String nome = ana.getGameProfile().getName();
+
+        rodar(ajudante, "kscash teste cobrar " + nome + " 15,00", 1);
+        List<ContaDoBanco.Pendente> pendentes = banco.conta(ana).orElseThrow().cobrancas();
+        exigir(ajudante, pendentes.size() == 1 && pendentes.get(0).valor() == 1_500
+                && pendentes.get(0).origem().equals("KScash")
+                && pendentes.get(0).venceNoDia() > 0, "Cobrança recebida: " + pendentes);
+        UUID cobranca = pendentes.get(0).id();
+
+        conferirErro(ajudante, banco.pagar(ana, UUID.randomUUID(), cobranca, "0000"),
+                "kscash.senha.erro.errada");
+        // Outra pessoa não paga a cobrança de ninguém.
+        ResultadoDoBanco r = banco.pagar(bia, UUID.randomUUID(), cobranca, "5678").orElseThrow();
+        exigir(ajudante, !r.ok(), "Outra conta pagou a cobrança");
+        conferirSaldo(ajudante, servico.economia(), nome, 10_000);
+        r = banco.pagar(ana, UUID.randomUUID(), cobranca, "1234").orElseThrow();
+        exigir(ajudante, r.ok(), "Pagar a cobrança: " + r);
+        r = banco.pagar(ana, UUID.randomUUID(), cobranca, "1234").orElseThrow();
+        exigir(ajudante, !r.ok(), "Pagou a mesma cobrança duas vezes");
+        conferirSaldo(ajudante, servico.economia(), nome, 8_500);
+
+        rodar(ajudante, "kscash teste cobrar " + nome + " 500,00", 1);
+        cobranca = banco.conta(ana).orElseThrow().cobrancas().get(0).id();
+        conferirErro(ajudante, banco.pagar(ana, UUID.randomUUID(), cobranca, "1234"),
+                "kscash.resultado.saldo_insuficiente");
+        exigir(ajudante, banco.conta(ana).orElseThrow().cobrancas().size() == 1,
+                "Sem saldo, a cobrança deve continuar pendente");
+        r = banco.recusar(ana, UUID.randomUUID(), cobranca).orElseThrow();
+        exigir(ajudante, r.ok() && banco.conta(ana).orElseThrow().cobrancas().isEmpty(),
+                "Recusar: " + r);
+        r = banco.pagar(ana, UUID.randomUUID(), cobranca, "1234").orElseThrow();
+        exigir(ajudante, !r.ok(), "Pagou uma cobrança recusada");
+        conferirSaldo(ajudante, servico.economia(), nome, 8_500);
+
+        // Outra pessoa entra com o telefone da Ana: vê a conta, mas não troca a senha dela.
+        ServerPlayer outro = jogadorFalso(ajudante, servico, "F_");
+        outro.getInventory().setItem(0, telefonesNoInventario(ana).get(0).copy());
+        telefone.abrirPeloAtalho(outro);
+        telefone.entrar(outro, "1234");
+        exigir(ajudante, banco.conta(outro).isPresent(), "Não entrou com a senha certa");
+        conferirErro(ajudante, banco.trocarSenha(outro, UUID.randomUUID(), "1234", "7777"),
+                "kscash.resultado.sem_permissao");
+
+        conferirErro(ajudante, banco.trocarSenha(ana, UUID.randomUUID(), "1234", "12"),
+                "kscash.senha.erro.formato");
+        conferirErro(ajudante, banco.trocarSenha(ana, UUID.randomUUID(), "0000", "9999"),
+                "kscash.senha.erro.errada");
+        r = banco.trocarSenha(ana, UUID.randomUUID(), "1234", "9999").orElseThrow();
+        exigir(ajudante, r.ok(), "Trocar a senha: " + r);
+        exigir(ajudante, banco.conta(outro).isEmpty(),
+                "Quem entrou com a senha antiga continuou com acesso");
+        exigir(ajudante, banco.conta(ana).isPresent(), "O dono perdeu o acesso ao trocar");
+        conferirErro(ajudante, banco.transferir(ana, UUID.randomUUID(), bia.getUUID(), 100, "",
+                "1234"), "kscash.senha.erro.errada");
+        r = banco.transferir(ana, UUID.randomUUID(), bia.getUUID(), 100, "", "9999")
+                .orElseThrow();
+        exigir(ajudante, r.ok(), "A senha nova não funcionou: " + r);
+        exigir(ajudante, temAviso(telefone.abrirPeloAtalho(ana).orElseThrow(), "senha_trocada"),
+                "Faltou o aviso de senha trocada");
+        ajudante.succeed();
+    }
+
+    @GameTest(template = "vazio")
+    public static void mensagensDoBanco(GameTestHelper ajudante) {
+        PedidoDoBanco pedido = PedidoDoBanco.transferir(UUID.randomUUID(), UUID.randomUUID(),
+                12_345, "Aluguel", "123456");
+        ContaDoBanco conta = new ContaDoBanco("Jogador", "ABCD1234", 5_000,
+                List.of(new ContaDoBanco.Linha(TipoMovimento.TRANSFERENCIA, 48_000, -2_000,
+                        "Amigo", "Pizza", "1A2B3C4D")),
+                List.of(new ContaDoBanco.Pendente(UUID.randomUUID(), 1_500, "Compra", "KScash",
+                        "", 9)));
+        Destinatarios lista = new Destinatarios(
+                List.of(new Destinatarios.Pessoa(UUID.randomUUID(), "Amigo", true, false)));
+        ResultadoDoBanco resultado = new ResultadoDoBanco(UUID.randomUUID(), false,
+                "kscash.senha.erro.errada", 2, "", 0);
+        FriendlyByteBuf dados = new FriendlyByteBuf(Unpooled.buffer());
+        pedido.escrever(dados);
+        conta.escrever(dados);
+        lista.escrever(dados);
+        resultado.escrever(dados);
+        exigir(ajudante, PedidoDoBanco.ler(dados).equals(pedido), "O pedido mudou no caminho");
+        exigir(ajudante, ContaDoBanco.ler(dados).equals(conta), "A conta mudou no caminho");
+        exigir(ajudante, Destinatarios.ler(dados).equals(lista), "A lista mudou no caminho");
+        exigir(ajudante, ResultadoDoBanco.ler(dados).equals(resultado),
+                "O resultado mudou no caminho");
+        exigir(ajudante, dados.readableBytes() == 0, "Sobraram bytes no pacote");
+        dados.release();
+        ajudante.succeed();
+    }
+
+    /** Um jogador com o telefone aberto e a senha recém-criada. */
+    private static ServerPlayer jogadorComSenha(GameTestHelper ajudante, ServicoEconomia servico,
+                                                ServicoTelefone telefone, String prefixo,
+                                                String senha) {
+        ServerPlayer jogador = jogadorFalso(ajudante, servico, prefixo);
+        telefone.entregarTelefone(jogador);
+        telefone.abrirPeloAtalho(jogador);
+        telefone.criarSenha(jogador, senha);
+        return jogador;
+    }
+
+    private static void conferirErro(GameTestHelper ajudante,
+                                     Optional<ResultadoDoBanco> resultado, String erro) {
+        if (resultado.isEmpty() || resultado.get().ok() || !resultado.get().erro().equals(erro)) {
+            ajudante.fail("Esperava " + erro + " e veio " + resultado);
+        }
     }
 
     private static ServerPlayer jogadorFalso(GameTestHelper ajudante, ServicoEconomia servico,

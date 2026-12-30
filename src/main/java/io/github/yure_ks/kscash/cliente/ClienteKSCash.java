@@ -34,10 +34,7 @@ public final class ClienteKSCash {
     @SubscribeEvent
     public static void preparar(FMLClientSetupEvent evento) {
         evento.enqueueWork(() -> {
-            app("ksbank", 0xFF0F6E56, () -> new PaginaDeTexto(
-                    Component.translatable("kscash.app.ksbank"),
-                    t -> Component.translatable("kscash.tela.ola", t.nomeDaConta()),
-                    Component.translatable("kscash.tela.ksbank_em_breve")));
+            app("ksbank", 0xFF0F6E56, BancoInicio::new);
             app("ksms", 0xFF185FA5, () -> emBreve("kscash.app.ksms"));
             app("ksbolsa", 0xFF854F0B, () -> emBreve("kscash.app.ksbolsa"));
         });

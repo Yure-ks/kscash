@@ -1,9 +1,14 @@
 package io.github.yure_ks.kscash.cliente;
 
 import io.github.yure_ks.kscash.KSCash;
+import io.github.yure_ks.kscash.api.TipoMovimento;
 import io.github.yure_ks.kscash.api.cliente.AppsDoTelefone;
+import io.github.yure_ks.kscash.api.cliente.PaginaDoTelefone;
 import io.github.yure_ks.kscash.nucleo.CaixaDeAvisos;
+import io.github.yure_ks.kscash.rede.ContaDoBanco;
+import io.github.yure_ks.kscash.rede.Destinatarios;
 import io.github.yure_ks.kscash.rede.EstadoDoTelefone;
+import net.minecraft.network.chat.Component;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraftforge.api.distmarker.Dist;
@@ -11,6 +16,7 @@ import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.loading.FMLEnvironment;
+import org.lwjgl.glfw.GLFW;
 
 import java.util.List;
 import java.util.UUID;
@@ -76,8 +82,102 @@ public final class CapturaDeTelas {
                     t -> t.abrirApp(AppsDoTelefone.todos().get(0)));
             case 6 -> mostrar(jogo, estado(EstadoDoTelefone.Acesso.BLOQUEADO, ""),
                     t -> t.abrirApp(AppsDoTelefone.todos().get(2)));
+            case 7 -> banco(jogo, null);
+            case 8 -> banco(jogo, new BancoDestinatario());
+            case 9 -> {
+                TelaDoTelefone tela = banco(jogo, new BancoValor(pessoas().get(0)));
+                digitar(tela, "2500");
+            }
+            case 10 -> {
+                TelaDoTelefone tela = banco(jogo, new BancoConfirmacao(pessoas().get(0), 2_500));
+                digitar(tela, "Pizza de ontem, valeu!");
+                // Numa tela onde se escreve, M e E não podem fechar o telefone.
+                tela.keyPressed(GLFW.GLFW_KEY_E, 0, 0);
+                tela.keyPressed(GLFW.GLFW_KEY_M, 0, 0);
+                if (jogo.screen != tela) {
+                    throw new IllegalStateException("M ou E fechou o telefone durante a escrita");
+                }
+            }
+            case 11 -> {
+                TelaDoTelefone tela = banco(jogo, new BancoSenha(
+                        Component.translatable("kscash.banco.enviar_valor", "K$ 25,00"),
+                        Component.translatable("kscash.banco.para", "Amigo_Teste"),
+                        (pedido, senha) -> null, (t, resultado) -> { }));
+                digitar(tela, "12");
+                tela.keyPressed(GLFW.GLFW_KEY_ENTER, 0, 0);
+            }
+            case 12 -> banco(jogo, BancoRecibo.sucesso("kscash.banco.enviado", 2_500L, List.of(
+                    Component.translatable("kscash.banco.para", "Amigo_Teste"),
+                    Component.literal("\"Pizza de ontem, valeu!\""),
+                    Component.translatable("kscash.tela.dia", 12),
+                    Component.translatable("kscash.banco.codigo", "1A2B3C4D"))));
+            case 13 -> banco(jogo,
+                    BancoRecibo.falha("kscash.resultado.saldo_insuficiente"));
+            case 14 -> banco(jogo, new BancoExtrato());
+            case 15 -> banco(jogo, new BancoMovimento(conta().extrato().get(0)));
+            case 16 -> banco(jogo, new BancoCobrancas());
+            case 17 -> banco(jogo, new BancoCobranca(conta().cobrancas().get(0)));
+            case 18 -> banco(jogo, new BancoCobranca(conta().cobrancas().get(1)));
+            case 19 -> banco(jogo, new BancoRecusa(conta().cobrancas().get(0)));
+            case 20 -> banco(jogo, new BancoMinhaConta());
+            case 21 -> banco(jogo, new BancoTrocarSenha());
             default -> jogo.stop();
         }
+    }
+
+    /** Abre o KSbank com dados de exemplo e, se pedida, uma das telas de dentro. */
+    private static TelaDoTelefone banco(Minecraft jogo, PaginaDoTelefone pagina) {
+        TelaDoTelefone tela = new TelaDoTelefone(estado(EstadoDoTelefone.Acesso.LIBERADO, ""),
+                pedido -> { });
+        jogo.setScreen(tela);
+        tela.abrirApp(AppsDoTelefone.todos().get(0));
+        tela.receber(conta());
+        tela.receber(new Destinatarios(pessoas()));
+        if (pagina != null) {
+            tela.abrir(pagina);
+        }
+        return tela;
+    }
+
+    private static void digitar(TelaDoTelefone tela, String texto) {
+        for (char caractere : texto.toCharArray()) {
+            tela.charTyped(caractere, 0);
+        }
+    }
+
+    private static List<Destinatarios.Pessoa> pessoas() {
+        return List.of(
+                new Destinatarios.Pessoa(new UUID(0, 2), "Amigo_Teste", true, false),
+                new Destinatarios.Pessoa(new UUID(0, 3), "Vizinha", true, false),
+                new Destinatarios.Pessoa(new UUID(0, 4), "Ana", false, false),
+                new Destinatarios.Pessoa(new UUID(0, 5), "Nome_Bem_Comprido", false, false),
+                new Destinatarios.Pessoa(new UUID(0, 6), "Carlos", false, true),
+                new Destinatarios.Pessoa(new UUID(0, 7), "Diego", false, false),
+                new Destinatarios.Pessoa(new UUID(0, 8), "Elisa", false, false),
+                new Destinatarios.Pessoa(new UUID(0, 9), "Fabio", false, false),
+                new Destinatarios.Pessoa(new UUID(0, 10), "Gabi", false, false));
+    }
+
+    private static ContaDoBanco conta() {
+        return new ContaDoBanco("Jogador_Exemplo", "7F3A91C2", 123_456, List.of(
+                new ContaDoBanco.Linha(TipoMovimento.TRANSFERENCIA, 288_000, -2_500,
+                        "Amigo_Teste", "Pizza de ontem, valeu!", "1A2B3C4D"),
+                new ContaDoBanco.Linha(TipoMovimento.TRANSFERENCIA, 264_000, 15_000,
+                        "Nome_Bem_Comprido", "Transferência", "22222222"),
+                new ContaDoBanco.Linha(TipoMovimento.COBRANCA, 240_000, -4_990, "",
+                        "Compra na loja de ferramentas", "33333333"),
+                new ContaDoBanco.Linha(TipoMovimento.CREDITO, 216_000, 8_000, "",
+                        "Salário da semana", "44444444"),
+                new ContaDoBanco.Linha(TipoMovimento.AJUSTE_ADMINISTRATIVO, 192_000, 5_000, "",
+                        "Ajuste do administrador", "55555555"),
+                new ContaDoBanco.Linha(TipoMovimento.SALDO_INICIAL, 0, 10_000, "",
+                        "Saldo inicial", "66666666")),
+                List.of(
+                        new ContaDoBanco.Pendente(new UUID(1, 1), 4_500,
+                                "Aluguel da garagem na praça central", "KScash Imóveis",
+                                "Vizinha", 19),
+                        new ContaDoBanco.Pendente(new UUID(1, 2), 250_000, "Carro novo",
+                                "KScash", "", 17)));
     }
 
     private static void mostrar(Minecraft jogo, EstadoDoTelefone estado,

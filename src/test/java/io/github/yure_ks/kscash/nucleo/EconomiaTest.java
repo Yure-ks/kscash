@@ -111,6 +111,32 @@ public class EconomiaTest {
     }
 
     @Test
+    public void listaSoContasQueValemEmOrdemAlfabetica() {
+        IdConta velha = IdConta.jogador(new UUID(2, 1));
+        IdConta nova = IdConta.jogador(new UUID(2, 2));
+        economia.registrarJogador(ana, "carla");
+        economia.registrarJogador(bia, "Bruno");
+        economia.registrarJogador(velha, "Antigo");
+        economia.registrarJogador(nova, "Davi");
+        economia.criarContaDeTeste("Amigo");
+        economia.migrar(velha, nova, "admin");
+
+        assertEquals(List.of("Amigo", "Bruno", "carla", "Davi"),
+                economia.contasAtivas().stream().map(ContaNomeada::nome).toList());
+        assertTrue(economia.contasAtivas().get(0).teste());
+        assertFalse(economia.contasAtivas().get(1).teste());
+    }
+
+    @Test
+    public void cobrancaInformaODiaEmQueVence() {
+        passarDias(2);
+        Resposta criada = economia.criarCobranca(new Cobranca(pedido(), ana, 100, null, "x"));
+        assertEquals(2 + RegrasEconomia.padrao().validadeCobrancaEmDias(),
+                economia.venceNoDia(criada.id()).getAsLong());
+        assertTrue(economia.venceNoDia(UUID.randomUUID()).isEmpty());
+    }
+
+    @Test
     public void contaNovaRecebeSaldoInicialUmaVezSo() {
         assertEquals(10_000, saldo(ana));
         assertFalse(economia.abrirConta(ana));

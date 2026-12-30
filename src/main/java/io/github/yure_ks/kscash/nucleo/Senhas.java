@@ -97,6 +97,26 @@ public final class Senhas {
         return Resultado.ERRADA;
     }
 
+    /** Troca a senha. Errar a atual conta como tentativa errada. */
+    public synchronized Resultado trocar(UUID conta, String atual, String nova) {
+        if (!disponivel) {
+            return Resultado.INDISPONIVEL;
+        }
+        if (!guardadas.containsKey(conta)) {
+            return Resultado.SEM_SENHA;
+        }
+        // Uma nova senha mal escrita não gasta tentativa.
+        if (nova == null || !FORMATO.matcher(nova).matches()) {
+            return Resultado.FORMATO_INVALIDO;
+        }
+        Resultado conferida = conferir(conta, atual);
+        if (conferida != Resultado.OK) {
+            return conferida;
+        }
+        guardadas.remove(conta);
+        return criar(conta, nova);
+    }
+
     /** Milissegundos que faltam para a conta aceitar tentativas de novo. */
     public synchronized long bloqueioRestante(UUID conta) {
         Guardada guardada = guardadas.get(conta);

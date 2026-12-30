@@ -47,6 +47,7 @@ public final class ServicoTelefone {
     private final MinecraftServer servidor;
     private final Economia economia;
     private final ArquivoDoTelefone arquivo;
+    private final ServicoBanco banco;
     private final Senhas senhas = new Senhas(System::currentTimeMillis);
     private final CaixaDeAvisos avisos = new CaixaDeAvisos();
     /** Jogador → conta do telefone que ele abriu por último. */
@@ -61,10 +62,15 @@ public final class ServicoTelefone {
         this.servidor = servidor;
         this.economia = economia.economia();
         this.arquivo = new ArquivoDoTelefone(economia.pasta());
+        this.banco = new ServicoBanco(servidor, this.economia, this);
     }
 
     public static Optional<ServicoTelefone> atual() {
         return Optional.ofNullable(atual);
+    }
+
+    public ServicoBanco banco() {
+        return banco;
     }
 
     static void iniciar(MinecraftServer servidor, ServicoEconomia economia) {
@@ -239,21 +245,77 @@ public final class ServicoTelefone {
 
     public Optional<EstadoDoTelefone> entrar(ServerPlayer jogador, String senha) {
         return contaAberta(jogador).map(conta -> {
-            long antes = senhas.modificacoes();
-            Senhas.Resultado resultado = senhas.conferir(conta, senha);
-            if (senhas.modificacoes() != antes) {
-                salvarSenhas();
-            }
+            Senhas.Resultado resultado = conferirSenha(jogador, conta, senha);
             if (resultado == Senhas.Resultado.OK) {
                 liberar(jogador.getUUID(), conta);
                 return estado(jogador, conta, "");
             }
-            if (resultado == Senhas.Resultado.BLOQUEOU) {
-                notificar(conta,
-                        new CaixaDeAvisos.Aviso(agora(), "senha_bloqueada", 0, "", ""));
-            }
             return estado(jogador, conta, chaveDoErro(resultado));
         });
+    }
+
+    /** A conta aberta, só se este jogador já digitou a senha dela. */
+    Optional<UUID> contaLiberada(ServerPlayer jogador) {
+        return contaAberta(jogador).filter(conta ->
+                liberados.getOrDefault(jogador.getUUID(), Set.of()).contains(conta));
+    }
+
+    /** Confere a senha, contando os erros. Vale para entrar e para cada pagamento. */
+    Senhas.Resultado conferirSenha(ServerPlayer jogador, UUID conta, String senha) {
+        long antes = senhas.modificacoes();
+        Senhas.Resultado resultado = senhas.conferir(conta, senha);
+        depoisDaTentativa(jogador, conta, antes, resultado);
+        return resultado;
+    }
+
+    Senhas.Resultado trocarSenha(ServerPlayer jogador, UUID conta, String atual, String nova) {
+        long antes = senhas.modificacoes();
+        Senhas.Resultado resultado = senhas.trocar(conta, atual, nova);
+        depoisDaTentativa(jogador, conta, antes, resultado);
+        if (resultado == Senhas.Resultado.OK) {
+            // Quem entrou com a senha antiga (em outro telefone) perde o acesso.
+            liberados.forEach((quem, contas) -> {
+                if (!quem.equals(jogador.getUUID())) {
+                    contas.remove(conta);
+                }
+            });
+            notificar(conta, new CaixaDeAvisos.Aviso(agora(), "senha_trocada", 0, "", ""));
+        }
+        return resultado;
+    }
+
+    private void depoisDaTentativa(ServerPlayer jogador, UUID conta, long antes,
+                                   Senhas.Resultado resultado) {
+        if (senhas.modificacoes() != antes) {
+            salvarSenhas();
+        }
+        if (resultado == Senhas.Resultado.BLOQUEOU) {
+            // Quem errou três vezes sai da conta, mesmo que já tivesse entrado.
+            liberados.getOrDefault(jogador.getUUID(), new HashSet<>()).remove(conta);
+            notificar(conta, new CaixaDeAvisos.Aviso(agora(), "senha_bloqueada", 0, "", ""));
+        }
+    }
+
+    int tentativasRestantes(UUID conta) {
+        return senhas.tentativasRestantes(conta);
+    }
+
+    /** Manda de novo o que o telefone aberto deve mostrar. */
+    void reenviarEstado(ServerPlayer jogador) {
+        responder(jogador, contaAberta(jogador).map(conta -> estado(jogador, conta, "")));
+    }
+
+    /** Atualiza o saldo e o extrato de quem está com o KSbank dessas contas aberto. */
+    void atualizarQuemEstaVendo(UUID... contas) {
+        for (ServerPlayer jogador : servidor.getPlayerList().getPlayers()) {
+            UUID aberta = abertos.get(jogador.getUUID());
+            for (UUID conta : contas) {
+                if (conta.equals(aberta)) {
+                    banco.conta(jogador).ifPresent(dados -> RedeKSCash.enviar(jogador, dados));
+                    break;
+                }
+            }
+        }
     }
 
     public void marcarLidos(ServerPlayer jogador) {
@@ -381,6 +443,7 @@ public final class ServicoTelefone {
     // ----- Avisos -----
 
     void operacaoConcluida(Operacao operacao) {
+        atualizarQuemEstaVendo(operacao.origem().uuid(), operacao.destino().uuid());
         if (operacao.tipo() == TipoMovimento.MIGRACAO) {
             return;
         }
@@ -414,6 +477,7 @@ public final class ServicoTelefone {
     }
 
     void cobrancaCriada(Cobranca cobranca) {
+        atualizarQuemEstaVendo(cobranca.pagador().uuid());
         notificar(cobranca.pagador().uuid(), new CaixaDeAvisos.Aviso(agora(), "cobranca_nova",
                 cobranca.valor(), "", curto(cobranca.motivo())));
     }

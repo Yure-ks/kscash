@@ -7,7 +7,10 @@ import net.minecraft.network.chat.Component;
 /** Transforma um aviso no texto do idioma do jogador. */
 final class TextoDosAvisos {
     static Component texto(CaixaDeAvisos.Aviso aviso) {
-        return Component.translatable("kscash.aviso." + aviso.tipo(),
+        boolean comMensagem = (aviso.tipo().equals("recebeu") || aviso.tipo().equals("enviou"))
+                && TextosDoBanco.temMensagem(aviso.motivo());
+        return Component.translatable(
+                "kscash.aviso." + aviso.tipo() + (comMensagem ? "_msg" : ""),
                 Dinheiro.formatar(aviso.valor()), aviso.outro(), aviso.motivo(), aviso.valor());
     }
 

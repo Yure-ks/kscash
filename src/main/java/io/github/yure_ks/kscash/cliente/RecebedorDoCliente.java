@@ -1,8 +1,11 @@
 package io.github.yure_ks.kscash.cliente;
 
 import io.github.yure_ks.kscash.rede.AvisoNovo;
+import io.github.yure_ks.kscash.rede.ContaDoBanco;
+import io.github.yure_ks.kscash.rede.Destinatarios;
 import io.github.yure_ks.kscash.rede.RedeKSCash;
 import io.github.yure_ks.kscash.rede.RespostaDoTelefone;
+import io.github.yure_ks.kscash.rede.ResultadoDoBanco;
 import net.minecraft.client.Minecraft;
 
 /** O que o cliente faz com o que chega do servidor. */
@@ -21,6 +24,24 @@ public final class RecebedorDoCliente {
         jogo.getToasts().addToast(new AvisoNaTela(novo.aviso()));
         if (jogo.screen instanceof TelaDoTelefone tela) {
             tela.novoAviso(novo.aviso());
+        }
+    }
+
+    public static void conta(ContaDoBanco conta) {
+        if (Minecraft.getInstance().screen instanceof TelaDoTelefone tela) {
+            tela.receber(conta);
+        }
+    }
+
+    public static void pessoas(Destinatarios pessoas) {
+        if (Minecraft.getInstance().screen instanceof TelaDoTelefone tela) {
+            tela.receber(pessoas);
+        }
+    }
+
+    public static void resultado(ResultadoDoBanco resultado) {
+        if (Minecraft.getInstance().screen instanceof TelaDoTelefone tela) {
+            tela.receber(resultado);
         }
     }
 
