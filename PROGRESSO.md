@@ -9,7 +9,7 @@ Cada etapa só começa depois que a anterior for validada.
 | 3. Núcleo financeiro e API | Dinheiro, livro-caixa e operações | Validada |
 | 4. Persistência e contas | Gravação, cópias e comandos de saldo | Validada |
 | 5. Telefone e apps | Tela inicial, senha e notificações | Validada |
-| 6. KSbank | Saldo, transferências e extrato | Pendente |
+| 6. KSbank | Saldo, transferências e extrato | Aguardando teste no jogo |
 | 7. Cédulas e caixa | Notas, séries e bloco | Pendente |
 | 8. Bolsa e inflação | Mercado, carteira, gráficos e índice | Pendente |
 | 9. KSMS | Mensagens | Pendente |
@@ -148,3 +148,44 @@ Cada etapa só começa depois que a anterior for validada.
 
 - Em servidor offline-mode a senha viaja sem criptografia; o telefone avisa para não usar uma senha de verdade.
 - Quem estiver com o seu telefone e errar três vezes bloqueia a conta por 10 minutos, inclusive para você, se ainda não tiver entrado. Mantido assim na validação.
+
+## Etapa 6
+
+**Implementado (versão 0.6.0)**
+
+- KSbank no telefone: saldo, transferir, extrato, cobranças e minha conta.
+- Transferência: lista de quem já entrou no mundo (conectados primeiro, com busca), valor, confirmação, senha e comprovante. Mensagem opcional de até 40 letras.
+- Extrato com os filtros Tudo, Entrou e Saiu, e os detalhes de cada movimento.
+- Cobranças para pagar (com senha) ou recusar.
+- Troca de senha no KSbank, pedindo a atual (só o dono).
+- Proteções: o servidor confere tudo; enquanto um pagamento está no caminho não dá para voltar e repetir; um pagamento sem resposta repetido usa o mesmo código; há um intervalo mínimo entre pedidos; envio sem saldo não fica registrado.
+- Comando de teste `/kscash teste cobrar <jogador> <valor>`.
+
+**Decisões aprovadas em 29/12/2026**
+
+- Lista com busca para escolher quem recebe.
+- Tela de confirmação e senha a cada envio ou pagamento.
+- Mensagem opcional na transferência.
+- Troca de senha no KSbank e, na Etapa 7, também no caixa.
+
+**Testado (30/12/2026, aqui e no GitHub)**
+
+- 59 testes do núcleo e da gravação (5 novos).
+- 9 testes dentro de um servidor (3 novos: transferências e bloqueio, cobranças e troca de senha, mensagens do banco).
+- Fotos automáticas de 22 telas. Elas mostraram a barra de baixo sumindo no extrato, já corrigida. A captura também confere que M e E não fecham o telefone durante a escrita e que não dá para sair com um pagamento no caminho.
+- Uma revisão independente do código de dinheiro e senha apontou o risco de enviar duas vezes ao voltar durante o "Enviando...". Corrigido antes da entrega.
+
+**Ainda não testado**
+
+- Uso no jogo por uma pessoa.
+- Duas pessoas ao mesmo tempo em um servidor.
+
+**Fica para depois**
+
+- Sacar, depositar e trocar a senha no caixa: Etapa 7.
+
+**Limites**
+
+- Se outra pessoa com o seu telefone errar a senha três vezes, você também não consegue enviar dinheiro por 10 minutos.
+- O jogo mostra os 200 movimentos mais recentes de cada conta.
+- Um jogo modificado, usando a própria senha, pode fazer muitas transferências de 1 centavo e aumentar o arquivo da economia. Um limite por minuto resolveria, mas é uma regra nova: aguarda decisão.

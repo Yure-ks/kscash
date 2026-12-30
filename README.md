@@ -23,7 +23,9 @@ No servidor, o mesmo `.jar` vai na pasta `mods` do servidor **e** na de cada jog
 
 Cada jogador ganha um na primeira entrada. Abra com o botão direito ou com a tecla **M**. No primeiro acesso ao KSbank, crie uma senha de 4 a 6 números.
 
-Para fabricar outro, na bancada de trabalho:
+No KSbank você vê o saldo, envia dinheiro, consulta o extrato, paga ou recusa cobranças e troca a senha. A senha é pedida de novo a cada envio ou pagamento.
+
+Para fabricar outro telefone, na bancada de trabalho:
 
 | | | |
 | --- | --- | --- |
@@ -46,6 +48,7 @@ Exigem operador no servidor ou "permitir comandos" no mundo de um jogador.
 | `/kscash conta redefinir <jogador>` | Apaga a senha do banco; o jogador cria outra |
 | `/kscash teste criar <nome>` | Cria um jogador fictício |
 | `/kscash teste transferir <de> <para> <valor>` | Transfere, com pelo menos um jogador de teste |
+| `/kscash teste cobrar <jogador> <valor>` | Cria uma cobrança, para testar o KSbank |
 | `/kscash copias` | Lista as cópias de segurança |
 | `/kscash restaurar <número>` | Volta a uma cópia, se a economia estiver bloqueada |
 | `/kscash restaurar senhas` | Volta à cópia das senhas, se o arquivo estiver danificado |
