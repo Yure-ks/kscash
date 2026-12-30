@@ -47,7 +47,7 @@
   "kscash.app.ksms": "KSMS",
   "kscash.app.ksbolsa": "KS Bolsa",
   "kscash.tela.avisos": "Avisos",
-  "kscash.tela.avisos_novos": "Avisos (%s novos)",
+  "kscash.tela.avisos_novos": "Avisos novos: %s",
   "kscash.tela.sem_avisos": "Sem avisos",
   "kscash.tela.de_outra_pessoa": "Telefone de %s",
   "kscash.tela.dia": "Dia %s",
@@ -84,5 +84,5 @@
   "kscash.aviso.cobranca_nova": "Nova cobrança de %1$s: %3$s",
   "kscash.aviso.senha_bloqueada": "3 senhas erradas. Acesso bloqueado por 10 minutos.",
   "kscash.aviso.senha_redefinida": "Sua senha foi apagada. Crie outra no KSbank.",
-  "kscash.aviso.pendentes": "Você tem %4$s avisos novos no Ks phone."
+  "kscash.aviso.pendentes": "Avisos novos no Ks phone: %4$s"
 }
