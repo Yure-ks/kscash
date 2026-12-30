@@ -390,6 +390,14 @@ public class EconomiaTest {
     }
 
     @Test
+    public void sabeSeUmPedidoJaFoiAtendido() {
+        Pedido pedido = new Pedido("loja", "consulta");
+        assertFalse(economia.pedidoAtendido(pedido));
+        economia.cobrar(new Cobranca(pedido, ana, 100, null, "Compra"));
+        assertTrue(economia.pedidoAtendido(pedido));
+    }
+
+    @Test
     public void repetirOPedidoDentroDoAvisoNaoDuplica() {
         Cobranca compra = cobranca(1_000);
         vigia.durante = () -> assertTrue(economia.cobrar(compra).sucesso());

@@ -101,6 +101,7 @@ final class BancoConfirmacao extends PaginaDoTelefone {
     private void pedirSenha(Telefone telefone) {
         String texto = mensagem.texto().strip();
         telefone.abrir(new BancoSenha(
+                "enviar:" + destino.conta() + ":" + valor + ":" + texto,
                 Component.translatable("kscash.banco.enviar_valor", TextosDoBanco.dinheiro(valor)),
                 Component.translatable("kscash.banco.para", destino.nome()),
                 (pedido, senha) -> PedidoDoBanco.transferir(pedido, destino.conta(), valor, texto,

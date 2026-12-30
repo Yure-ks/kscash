@@ -74,6 +74,7 @@ final class BancoCobranca extends PaginaDoTelefone {
         if (temSaldo(telefone)
                 && Toque.dentro(mouseX, mouseY, x, telefone.topo() + PAGAR, largura, 22)) {
             telefone.abrir(new BancoSenha(
+                    "cobranca:" + cobranca.id(),
                     Component.translatable("kscash.banco.pagar_valor",
                             TextosDoBanco.dinheiro(cobranca.valor())),
                     Component.literal(cobranca.motivo()),

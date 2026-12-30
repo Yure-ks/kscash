@@ -796,6 +796,11 @@ public final class Economia {
         return resposta;
     }
 
+    /** Se este pedido já tem uma resposta guardada. */
+    public synchronized boolean pedidoAtendido(Pedido pedido) {
+        return atendidos.containsKey(pedido);
+    }
+
     private Resposta respostaAnterior(Pedido pedido, String conteudo) {
         Atendido atendido = atendidos.get(pedido);
         if (atendido == null) {

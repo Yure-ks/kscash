@@ -371,6 +371,15 @@ public final class KSCashTestes {
                 "\u00a7cvermelho", "1234"), "kscash.banco.erro.mensagem");
         conferirSaldo(ajudante, servico.economia(), nomeDaAna, 8_000);
 
+        // Um envio já feito devolve o mesmo comprovante, mesmo que o saldo não desse mais.
+        UUID grande = UUID.randomUUID();
+        ResultadoDoBanco enviado = banco
+                .transferir(ana, grande, bia.getUUID(), 5_000, "", "1234").orElseThrow();
+        r = banco.transferir(ana, grande, bia.getUUID(), 5_000, "", "1234").orElseThrow();
+        exigir(ajudante, enviado.ok() && r.ok() && r.codigo().equals(enviado.codigo()),
+                "Repetição sem saldo: " + enviado + " / " + r);
+        conferirSaldo(ajudante, servico.economia(), nomeDaAna, 3_000);
+
         // Três erros num pagamento bloqueiam e tiram a pessoa da conta.
         for (int i = 0; i < 2; i++) {
             conferirErro(ajudante, banco.transferir(bia, UUID.randomUUID(), ana.getUUID(), 100,
@@ -383,7 +392,7 @@ public final class KSCashTestes {
                         .isEmpty(), "Continuou com acesso depois do bloqueio");
         exigir(ajudante, telefone.entrar(bia, "5678").orElseThrow().acesso()
                 == EstadoDoTelefone.Acesso.BLOQUEADO, "Entrou durante o bloqueio");
-        conferirSaldo(ajudante, servico.economia(), nomeDaBia, 12_000);
+        conferirSaldo(ajudante, servico.economia(), nomeDaBia, 17_000);
         ajudante.succeed();
     }
 

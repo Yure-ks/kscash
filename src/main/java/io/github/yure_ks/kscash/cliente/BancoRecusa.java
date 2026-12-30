@@ -65,10 +65,17 @@ final class BancoRecusa extends PaginaDoTelefone implements EsperaResultado {
             return true;
         }
         if (Toque.dentro(mouseX, mouseY, x, telefone.topo() + NAO, largura, 20)) {
-            telefone.voltar();
+            if (!esperando) {
+                telefone.voltar();
+            }
             return true;
         }
         return false;
+    }
+
+    @Override
+    public boolean esperando() {
+        return esperando;
     }
 
     @Override

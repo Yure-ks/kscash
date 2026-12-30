@@ -55,6 +55,7 @@ public final class ServicoTelefone {
     /** Jogador → contas em que ele já digitou a senha nesta entrada no servidor. */
     private final Map<UUID, Set<UUID>> liberados = new HashMap<>();
     private final Map<UUID, Long> ultimaTentativa = new HashMap<>();
+    private final Frequencia pedidos = new Frequencia();
     private long avisosGravados;
     private String problemaDasSenhas;
 
@@ -151,6 +152,7 @@ public final class ServicoTelefone {
         liberados.remove(jogador);
         ultimaTentativa.remove(jogador);
         banco.jogadorSaiu(jogador);
+        pedidos.esquecer(jogador);
     }
 
     /** O primeiro telefone de cada jogador é de graça. */
@@ -175,6 +177,11 @@ public final class ServicoTelefone {
     // ----- Pedidos do telefone -----
 
     public void atender(ServerPlayer jogador, PedidoDoTelefone pedido) {
+        // Fechar é barato e não pode se perder; o resto tem intervalo mínimo.
+        if (pedido.acao() != PedidoDoTelefone.Acao.FECHAR
+                && !pedidos.permitir(jogador.getUUID(), pedido.acao())) {
+            return;
+        }
         switch (pedido.acao()) {
             case ABRIR_PELO_ATALHO -> abrirPeloAtalho(jogador).ifPresentOrElse(
                     estado -> RedeKSCash.enviar(jogador, new RespostaDoTelefone(true, estado)),

@@ -99,10 +99,7 @@ public final class CapturaDeTelas {
                 }
             }
             case 11 -> {
-                TelaDoTelefone tela = banco(jogo, new BancoSenha(
-                        Component.translatable("kscash.banco.enviar_valor", "K$ 25,00"),
-                        Component.translatable("kscash.banco.para", "Amigo_Teste"),
-                        (pedido, senha) -> null, (t, resultado) -> { }));
+                TelaDoTelefone tela = banco(jogo, senha());
                 digitar(tela, "12");
                 tela.keyPressed(GLFW.GLFW_KEY_ENTER, 0, 0);
             }
@@ -121,7 +118,37 @@ public final class CapturaDeTelas {
             case 19 -> banco(jogo, new BancoRecusa(conta().cobrancas().get(0)));
             case 20 -> banco(jogo, new BancoMinhaConta());
             case 21 -> banco(jogo, new BancoTrocarSenha());
+            case 22 -> enviando(jogo);
             default -> jogo.stop();
+        }
+    }
+
+    private static BancoSenha senha() {
+        return new BancoSenha("exemplo",
+                Component.translatable("kscash.banco.enviar_valor", "K$ 25,00"),
+                Component.translatable("kscash.banco.para", "Amigo_Teste"),
+                (pedido, senha) -> null, (tela, resultado) -> { });
+    }
+
+    /** Com o pagamento no caminho, voltar e início não saem da tela. */
+    private static void enviando(Minecraft jogo) {
+        BancoSenha pagina = senha();
+        TelaDoTelefone tela = banco(jogo, pagina);
+        digitar(tela, "1234");
+        tela.keyPressed(GLFW.GLFW_KEY_ENTER, 0, 0);
+        double barra = tela.topo() + tela.altura() + 9;
+        tela.mouseClicked(tela.esquerda() + tela.largura() / 4.0, barra, 0);
+        tela.mouseClicked(tela.esquerda() + tela.largura() * 3 / 4.0, barra, 0);
+        if (tela.pagina() != pagina) {
+            throw new IllegalStateException("Deu para sair da tela com um pagamento no caminho");
+        }
+        UUID codigo = PedidosSemResposta.codigo("repetido");
+        if (!codigo.equals(PedidosSemResposta.codigo("repetido"))) {
+            throw new IllegalStateException("O mesmo pagamento sem resposta mudou de código");
+        }
+        PedidosSemResposta.respondido(codigo);
+        if (codigo.equals(PedidosSemResposta.codigo("repetido"))) {
+            throw new IllegalStateException("Depois da resposta o código deveria ser outro");
         }
     }
 

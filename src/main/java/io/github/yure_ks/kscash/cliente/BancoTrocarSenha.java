@@ -123,6 +123,11 @@ final class BancoTrocarSenha extends PaginaDoTelefone implements EsperaResultado
     }
 
     @Override
+    public boolean esperando() {
+        return esperando;
+    }
+
+    @Override
     public void resultado(TelaDoTelefone tela, ResultadoDoBanco resultado) {
         if (!resultado.pedido().equals(pedido)) {
             return;

@@ -27,14 +27,17 @@ final class BancoSenha extends PaginaDoTelefone implements EsperaResultado {
     private final Component detalhe;
     private final BiFunction<UUID, String, PedidoDoBanco> montar;
     private final BiConsumer<TelaDoTelefone, ResultadoDoBanco> aoConcluir;
-    /** O mesmo código em todas as tentativas desta tela: nunca paga duas vezes. */
-    private final UUID pedido = UUID.randomUUID();
+    /** O mesmo código em todas as tentativas: nunca paga duas vezes. */
+    private final UUID pedido;
     private String digitado = "";
     private Component erro;
     private boolean esperando;
 
-    BancoSenha(Component acao, Component detalhe, BiFunction<UUID, String, PedidoDoBanco> montar,
+    /** @param pagamento descreve o que será pago; repetições usam o mesmo código */
+    BancoSenha(String pagamento, Component acao, Component detalhe,
+               BiFunction<UUID, String, PedidoDoBanco> montar,
                BiConsumer<TelaDoTelefone, ResultadoDoBanco> aoConcluir) {
+        this.pedido = PedidosSemResposta.codigo(pagamento);
         this.acao = acao;
         this.detalhe = detalhe;
         this.montar = montar;
@@ -129,6 +132,11 @@ final class BancoSenha extends PaginaDoTelefone implements EsperaResultado {
         esperando = true;
         tela.pedir(montar.apply(pedido, digitado));
         digitado = "";
+    }
+
+    @Override
+    public boolean esperando() {
+        return esperando;
     }
 
     @Override

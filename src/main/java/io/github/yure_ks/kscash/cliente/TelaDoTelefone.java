@@ -148,7 +148,7 @@ final class TelaDoTelefone extends Screen implements Telefone {
         pagina.aoAbrir(this);
     }
 
-    private PaginaDoTelefone pagina() {
+    PaginaDoTelefone pagina() {
         return pilha.element().pagina();
     }
 
@@ -292,6 +292,10 @@ final class TelaDoTelefone extends Screen implements Telefone {
         }
         if (x >= esquerda() && x < esquerda() + largura()) {
             if (y >= navegacaoY() && y < navegacaoY() + NAVEGACAO) {
+                // Esperando a resposta de um pagamento, não dá para voltar e mandar de novo.
+                if (pagina() instanceof EsperaResultado espera && espera.esperando()) {
+                    return true;
+                }
                 som();
                 if (x < esquerda() + largura() / 2.0) {
                     voltar();

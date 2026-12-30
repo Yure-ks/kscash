@@ -40,6 +40,11 @@ public final class RecebedorDoCliente {
     }
 
     public static void resultado(ResultadoDoBanco resultado) {
+        // Deu certo ou o banco recusou o dinheiro: o próximo pagamento igual é outro.
+        // Erro de senha não conta, porque o pedido anterior ainda pode estar no caminho.
+        if (resultado.ok() || resultado.erro().startsWith("kscash.resultado.")) {
+            PedidosSemResposta.respondido(resultado.pedido());
+        }
         if (Minecraft.getInstance().screen instanceof TelaDoTelefone tela) {
             tela.receber(resultado);
         }
