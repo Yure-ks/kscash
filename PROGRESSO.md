@@ -9,7 +9,7 @@ Cada etapa só começa depois que a anterior for validada.
 | 3. Núcleo financeiro e API | Dinheiro, livro-caixa e operações | Validada |
 | 4. Persistência e contas | Gravação, cópias e comandos de saldo | Validada |
 | 5. Telefone e apps | Tela inicial, senha e notificações | Validada |
-| 6. KSbank | Saldo, transferências e extrato | Aguardando teste no jogo |
+| 6. KSbank | Saldo, transferências e extrato | Validada |
 | 7. Cédulas e caixa | Notas, séries e bloco | Pendente |
 | 8. Bolsa e inflação | Mercado, carteira, gráficos e índice | Pendente |
 | 9. KSMS | Mensagens | Pendente |
@@ -175,9 +175,12 @@ Cada etapa só começa depois que a anterior for validada.
 - Fotos automáticas de 22 telas. Elas mostraram a barra de baixo sumindo no extrato, já corrigida. A captura também confere que M e E não fecham o telefone durante a escrita e que não dá para sair com um pagamento no caminho.
 - Uma revisão independente do código de dinheiro e senha apontou o risco de enviar duas vezes ao voltar durante o "Enviando...". Corrigido antes da entrega.
 
+**Validado no jogo (30/12/2026)**
+
+- O usuário rodou o roteiro e informou que está tudo certo.
+
 **Ainda não testado**
 
-- Uso no jogo por uma pessoa.
 - Duas pessoas ao mesmo tempo em um servidor.
 
 **Fica para depois**
