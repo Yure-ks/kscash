@@ -22,13 +22,16 @@ import java.util.Deque;
 import java.util.List;
 import java.util.function.Consumer;
 
-/** O aparelho: moldura, barra de cima, botões de baixo e a tela do app no meio. */
-final class TelaDoTelefone extends Screen implements Telefone {
+/**
+ * O aparelho: moldura, barra de cima, botões de baixo e a tela do app no meio. O caixa
+ * eletrônico é o mesmo aparelho com outra moldura.
+ */
+class TelaDoTelefone extends Screen implements Telefone {
     static final int LARGURA = 146;
     static final int ALTURA = 230;
-    private static final int BORDA = 4;
+    static final int BORDA = 4;
     private static final int BARRA = 12;
-    private static final int NAVEGACAO = 18;
+    static final int NAVEGACAO = 18;
     private static final int TITULO = 16;
 
     /** Uma tela aberta e o app a que pertence (null na tela inicial). */
@@ -43,11 +46,16 @@ final class TelaDoTelefone extends Screen implements Telefone {
     private List<Destinatarios.Pessoa> pessoas;
 
     TelaDoTelefone(EstadoDoTelefone estado, Consumer<Object> envio) {
-        super(Component.literal("Ks phone"));
+        this(Component.literal("Ks phone"), estado, envio);
+        empilhar(new PaginaInicial(), null);
+    }
+
+    /** Sem tela nenhuma: quem estende abre a primeira. */
+    TelaDoTelefone(Component nome, EstadoDoTelefone estado, Consumer<Object> envio) {
+        super(nome);
         this.envio = envio;
         this.estado = estado;
         this.recebidoEm = Util.getMillis();
-        empilhar(new PaginaInicial(), null);
     }
 
     EstadoDoTelefone estado() {
@@ -92,9 +100,28 @@ final class TelaDoTelefone extends Screen implements Telefone {
 
     /** Volta à primeira tela do app aberto, esquecendo o caminho até aqui. */
     void voltarAoApp() {
-        while (pilha.size() > 2) {
+        while (pilha.size() > paginasAteOApp()) {
             pilha.pop();
         }
+    }
+
+    /** No telefone, a tela inicial e a primeira tela do app. */
+    int paginasAteOApp() {
+        return 2;
+    }
+
+    /** Depois de um bloqueio ou de uma senha apagada, mostra o motivo na tela de senha. */
+    void perderAcesso(AppDoTelefone app) {
+        banco = null;
+        inicio();
+        abrirApp(app);
+    }
+
+    /** Esquece tudo e começa de novo por este app. */
+    void recomecar(AppDoTelefone app) {
+        pilha.clear();
+        banco = null;
+        abrirApp(app);
     }
 
     void atualizar(EstadoDoTelefone novo) {
@@ -109,10 +136,7 @@ final class TelaDoTelefone extends Screen implements Telefone {
             pilha.pop();
             empilhar(atual.app().pagina().get(), atual.app());
         } else if (!naSenha && novo.acesso() != EstadoDoTelefone.Acesso.LIBERADO) {
-            // Perdeu o acesso (bloqueio ou senha apagada): mostra o motivo na tela de senha.
-            banco = null;
-            inicio();
-            abrirApp(atual.app());
+            perderAcesso(atual.app());
         }
     }
 
@@ -154,11 +178,11 @@ final class TelaDoTelefone extends Screen implements Telefone {
 
     // ----- Telefone -----
 
-    private int aparelhoX() {
+    int aparelhoX() {
         return (width - LARGURA) / 2;
     }
 
-    private int aparelhoY() {
+    int aparelhoY() {
         return (height - ALTURA) / 2;
     }
 
@@ -220,8 +244,7 @@ final class TelaDoTelefone extends Screen implements Telefone {
         renderBackground(g);
         int x = aparelhoX();
         int y = aparelhoY();
-        Desenho.cartao(g, x, y, LARGURA, ALTURA, Desenho.APARELHO);
-        Desenho.cartao(g, x + BORDA, y + BORDA, largura(), ALTURA - 2 * BORDA, Desenho.TELA);
+        desenharAparelho(g, x, y);
         desenharBarra(g, x + BORDA, y + BORDA);
 
         Component titulo = pagina().titulo();
@@ -234,6 +257,11 @@ final class TelaDoTelefone extends Screen implements Telefone {
         g.disableScissor();
 
         desenharNavegacao(g);
+    }
+
+    void desenharAparelho(GuiGraphics g, int x, int y) {
+        Desenho.cartao(g, x, y, LARGURA, ALTURA, Desenho.APARELHO);
+        Desenho.cartao(g, x + BORDA, y + BORDA, largura(), ALTURA - 2 * BORDA, Desenho.TELA);
     }
 
     private void desenharBarra(GuiGraphics g, int x, int y) {
@@ -254,11 +282,11 @@ final class TelaDoTelefone extends Screen implements Telefone {
                 Desenho.APAGADO);
     }
 
-    private int navegacaoY() {
+    int navegacaoY() {
         return aparelhoY() + ALTURA - BORDA - NAVEGACAO;
     }
 
-    private void desenharNavegacao(GuiGraphics g) {
+    void desenharNavegacao(GuiGraphics g) {
         int meio = navegacaoY() + NAVEGACAO / 2;
         // Seta de voltar.
         int seta = esquerda() + largura() / 4;
@@ -276,6 +304,11 @@ final class TelaDoTelefone extends Screen implements Telefone {
         g.fill(casa + 3, meio - 3, casa + 4, meio - 2, Desenho.APAGADO);
         g.fill(casa - 3, meio + 3, casa - 2, meio + 4, Desenho.APAGADO);
         g.fill(casa + 3, meio + 3, casa + 4, meio + 4, Desenho.APAGADO);
+    }
+
+    /** O botão de baixo à direita: no telefone, a tela inicial. */
+    void botaoDaDireita() {
+        inicio();
     }
 
     void som() {
@@ -300,7 +333,7 @@ final class TelaDoTelefone extends Screen implements Telefone {
                 if (x < esquerda() + largura() / 2.0) {
                     voltar();
                 } else {
-                    inicio();
+                    botaoDaDireita();
                 }
                 return true;
             }

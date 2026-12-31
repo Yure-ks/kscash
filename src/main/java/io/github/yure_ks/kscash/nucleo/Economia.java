@@ -510,6 +510,13 @@ public final class Economia {
         return new Deposito(resposta, List.copyOf(aceitas), totalDe(aceitas));
     }
 
+    /** Quantas notas deste valor o banco ainda espera receber desta série. */
+    public synchronized int restantes(UUID serie, int valor) {
+        Serie emitida = series.get(serie);
+        int indice = Cedulas.VALORES.indexOf(valor);
+        return emitida == null || indice < 0 ? 0 : emitida.restam[indice];
+    }
+
     /** Quanto a conta ainda pode sacar hoje, em centavos. */
     public synchronized long disponivelParaSaque(IdConta conta) {
         return Math.max(0, regras.limiteSaqueDiario()

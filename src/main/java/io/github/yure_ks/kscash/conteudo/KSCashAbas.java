@@ -17,7 +17,10 @@ public final class KSCashAbas {
             () -> CreativeModeTab.builder()
                     .title(Component.translatable("itemGroup.kscash"))
                     .icon(() -> KSCashItens.TELEFONE_KS.get().getDefaultInstance())
-                    .displayItems((parametros, saida) -> saida.accept(KSCashItens.TELEFONE_KS.get()))
+                    .displayItems((parametros, saida) -> {
+                        saida.accept(KSCashItens.TELEFONE_KS.get());
+                        saida.accept(KSCashItens.CAIXA_ELETRONICO.get());
+                    })
                     .build());
 
     public static void registrar(IEventBus barramento) {

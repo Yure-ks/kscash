@@ -2,11 +2,13 @@ package io.github.yure_ks.kscash.cliente;
 
 import io.github.yure_ks.kscash.api.Dinheiro;
 import io.github.yure_ks.kscash.api.TipoMovimento;
+import io.github.yure_ks.kscash.nucleo.Cedulas;
 import io.github.yure_ks.kscash.rede.ContaDoBanco;
 import net.minecraft.network.chat.Component;
 
 import java.util.Locale;
 import java.util.Set;
+import java.util.StringJoiner;
 
 /** Como os valores e os movimentos aparecem nas telas. */
 final class TextosDoBanco {
@@ -15,7 +17,8 @@ final class TextosDoBanco {
     /** Motivos que o próprio KScash grava e que não são uma mensagem de alguém. */
     private static final Set<String> SEM_MENSAGEM =
             Set.of("Transferência", "Saldo inicial", "Ajuste do administrador",
-                    "Migração de conta");
+                    "Migração de conta", "Saque no caixa eletrônico",
+                    "Depósito no caixa eletrônico");
 
     static boolean temMensagem(String motivo) {
         return !motivo.isBlank() && !SEM_MENSAGEM.contains(motivo);
@@ -32,6 +35,18 @@ final class TextosDoBanco {
 
     static int cor(long centavos) {
         return centavos < 0 ? SAIDA : ENTRADA;
+    }
+
+    /** Ex.: "1 × K$ 50, 3 × K$ 20". As quantidades seguem {@link Cedulas#VALORES}. */
+    static String notas(int[] quantidades) {
+        StringJoiner texto = new StringJoiner(", ");
+        for (int i = 0; i < quantidades.length; i++) {
+            if (quantidades[i] > 0) {
+                texto.add(quantidades[i] + " × " + Dinheiro.SIMBOLO + " "
+                        + Cedulas.VALORES.get(i));
+            }
+        }
+        return texto.toString();
     }
 
     static Component dia(long tick) {

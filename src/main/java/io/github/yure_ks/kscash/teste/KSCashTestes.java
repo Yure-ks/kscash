@@ -477,7 +477,7 @@ public final class KSCashTestes {
     public static void mensagensDoBanco(GameTestHelper ajudante) {
         PedidoDoBanco pedido = PedidoDoBanco.transferir(UUID.randomUUID(), UUID.randomUUID(),
                 12_345, "Aluguel", "123456");
-        ContaDoBanco conta = new ContaDoBanco("Jogador", "ABCD1234", 5_000,
+        ContaDoBanco conta = new ContaDoBanco("Jogador", "ABCD1234", 5_000, 3_000,
                 List.of(new ContaDoBanco.Linha(TipoMovimento.TRANSFERENCIA, 48_000, -2_000,
                         "Amigo", "Pizza", "1A2B3C4D")),
                 List.of(new ContaDoBanco.Pendente(UUID.randomUUID(), 1_500, "Compra", "KScash",
@@ -485,7 +485,7 @@ public final class KSCashTestes {
         Destinatarios lista = new Destinatarios(
                 List.of(new Destinatarios.Pessoa(UUID.randomUUID(), "Amigo", true, false)));
         ResultadoDoBanco resultado = new ResultadoDoBanco(UUID.randomUUID(), false,
-                "kscash.senha.erro.errada", 2, "", 0);
+                "kscash.senha.erro.errada", 2, "", 0, 0, 0, 0);
         FriendlyByteBuf dados = new FriendlyByteBuf(Unpooled.buffer());
         pedido.escrever(dados);
         conta.escrever(dados);
@@ -502,7 +502,7 @@ public final class KSCashTestes {
     }
 
     /** Um jogador com o telefone aberto e a senha recém-criada. */
-    private static ServerPlayer jogadorComSenha(GameTestHelper ajudante, ServicoEconomia servico,
+    static ServerPlayer jogadorComSenha(GameTestHelper ajudante, ServicoEconomia servico,
                                                 ServicoTelefone telefone, String prefixo,
                                                 String senha) {
         ServerPlayer jogador = jogadorFalso(ajudante, servico, prefixo);
@@ -512,14 +512,14 @@ public final class KSCashTestes {
         return jogador;
     }
 
-    private static void conferirErro(GameTestHelper ajudante,
+    static void conferirErro(GameTestHelper ajudante,
                                      Optional<ResultadoDoBanco> resultado, String erro) {
         if (resultado.isEmpty() || resultado.get().ok() || !resultado.get().erro().equals(erro)) {
             ajudante.fail("Esperava " + erro + " e veio " + resultado);
         }
     }
 
-    private static ServerPlayer jogadorFalso(GameTestHelper ajudante, ServicoEconomia servico,
+    static ServerPlayer jogadorFalso(GameTestHelper ajudante, ServicoEconomia servico,
                                              String prefixo) {
         UUID id = UUID.randomUUID();
         String nome = prefixo + id.toString().substring(0, 8);
@@ -544,13 +544,13 @@ public final class KSCashTestes {
         return estado.avisos().stream().anyMatch(a -> a.tipo().equals(tipo));
     }
 
-    private static void exigir(GameTestHelper ajudante, boolean condicao, String problema) {
+    static void exigir(GameTestHelper ajudante, boolean condicao, String problema) {
         if (!condicao) {
             ajudante.fail(problema);
         }
     }
 
-    private static void rodar(GameTestHelper ajudante, String comando, int esperado) {
+    static void rodar(GameTestHelper ajudante, String comando, int esperado) {
         MinecraftServer servidor = ajudante.getLevel().getServer();
         int resultado = servidor.getCommands()
                 .performPrefixedCommand(servidor.createCommandSourceStack(), comando);
@@ -559,7 +559,7 @@ public final class KSCashTestes {
         }
     }
 
-    private static void conferirSaldo(GameTestHelper ajudante, Economia economia, String nome,
+    static void conferirSaldo(GameTestHelper ajudante, Economia economia, String nome,
                                       long esperado) {
         long saldo = economia.procurarPorNome(nome)
                 .map(conta -> economia.saldo(conta).orElse(-1))

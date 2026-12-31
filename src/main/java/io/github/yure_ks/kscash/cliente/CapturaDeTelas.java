@@ -1,16 +1,31 @@
 package io.github.yure_ks.kscash.cliente;
 
+import com.mojang.blaze3d.platform.Lighting;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
 import io.github.yure_ks.kscash.KSCash;
 import io.github.yure_ks.kscash.api.TipoMovimento;
 import io.github.yure_ks.kscash.api.cliente.AppsDoTelefone;
 import io.github.yure_ks.kscash.api.cliente.PaginaDoTelefone;
+import io.github.yure_ks.kscash.conteudo.CaixaEletronicoBlock;
+import io.github.yure_ks.kscash.conteudo.KSCashBlocos;
+import io.github.yure_ks.kscash.conteudo.KSCashItens;
 import io.github.yure_ks.kscash.nucleo.CaixaDeAvisos;
+import io.github.yure_ks.kscash.nucleo.Cedulas;
 import io.github.yure_ks.kscash.rede.ContaDoBanco;
 import io.github.yure_ks.kscash.rede.Destinatarios;
 import io.github.yure_ks.kscash.rede.EstadoDoTelefone;
+import io.github.yure_ks.kscash.rede.PedidoDoBanco;
+import io.github.yure_ks.kscash.rede.PedidoDoCaixa;
 import net.minecraft.network.chat.Component;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -18,6 +33,7 @@ import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.loading.FMLEnvironment;
 import org.lwjgl.glfw.GLFW;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -111,7 +127,7 @@ public final class CapturaDeTelas {
             case 13 -> banco(jogo,
                     BancoRecibo.falha("kscash.resultado.saldo_insuficiente"));
             case 14 -> banco(jogo, new BancoExtrato());
-            case 15 -> banco(jogo, new BancoMovimento(conta().extrato().get(0)));
+            case 15 -> banco(jogo, new BancoMovimento(conta().extrato().get(1)));
             case 16 -> banco(jogo, new BancoCobrancas());
             case 17 -> banco(jogo, new BancoCobranca(conta().cobrancas().get(0)));
             case 18 -> banco(jogo, new BancoCobranca(conta().cobrancas().get(1)));
@@ -119,6 +135,27 @@ public final class CapturaDeTelas {
             case 20 -> banco(jogo, new BancoMinhaConta());
             case 21 -> banco(jogo, new BancoTrocarSenha());
             case 22 -> enviando(jogo);
+            case 23 -> caixaComSenha(jogo);
+            case 24 -> caixa(jogo, null);
+            case 25 -> caixa(jogo, new CaixaSaque());
+            case 26 -> digitar(caixa(jogo, new CaixaOutroValor()), "135");
+            // O maior número de linhas: uma nota de cada valor.
+            case 27 -> caixa(jogo, new CaixaConfirmarSaque(17_100));
+            case 28 -> sacando(jogo);
+            case 29 -> caixa(jogo, BancoRecibo.sucesso("kscash.caixa.sacado", 17_100L, List.of(
+                    Component.translatable("kscash.caixa.pegue"),
+                    Component.literal(TextosDoBanco.notas(Cedulas.distribuir(171))),
+                    Component.translatable("kscash.tela.dia", 12),
+                    Component.translatable("kscash.banco.codigo", "1A2B3C4D"))));
+            case 30 -> deposito(jogo);
+            case 31 -> caixa(jogo, BancoRecibo.sucesso("kscash.caixa.depositado", 37_000L, List.of(
+                    Component.translatable("kscash.caixa.recusadas", 13),
+                    Component.translatable("kscash.tela.dia", 12),
+                    Component.translatable("kscash.banco.codigo", "1A2B3C4D"))));
+            case 32 -> caixa(jogo, BancoRecibo.falha(Component.translatable(
+                    "kscash.banco.erro.muitos_envios", "1:59")));
+            case 33 -> caixa(jogo, new BancoExtrato());
+            case 34 -> jogo.setScreen(new Vitrine());
             default -> jogo.stop();
         }
     }
@@ -149,6 +186,117 @@ public final class CapturaDeTelas {
         PedidosSemResposta.respondido(codigo);
         if (codigo.equals(PedidosSemResposta.codigo("repetido"))) {
             throw new IllegalStateException("Depois da resposta o código deveria ser outro");
+        }
+    }
+
+    /** A tela de senha do caixa; confere que ela e o botão "Sair" falam com o caixa. */
+    private static void caixaComSenha(Minecraft jogo) {
+        List<Object> pedidos = new ArrayList<>();
+        TelaDoCaixa tela = new TelaDoCaixa(estado(EstadoDoTelefone.Acesso.PEDIR_SENHA, ""),
+                pedidos::add);
+        jogo.setScreen(tela);
+        digitar(tela, "1234");
+        tela.keyPressed(GLFW.GLFW_KEY_ENTER, 0, 0);
+        exigir(pedidos.contains(new PedidoDoCaixa(PedidoDoCaixa.Acao.ENTRAR, "1234")),
+                "A senha não foi pedida pelo caixa: " + pedidos);
+        double barra = tela.topo() + tela.altura() + 9;
+        tela.mouseClicked(tela.esquerda() + tela.largura() * 3 / 4.0, barra, 0);
+        exigir(pedidos.contains(new PedidoDoCaixa(PedidoDoCaixa.Acao.FECHAR, ""))
+                && jogo.screen != tela, "Sair não fechou o caixa: " + pedidos);
+        jogo.setScreen(new TelaDoCaixa(estado(EstadoDoTelefone.Acesso.PEDIR_SENHA,
+                "kscash.senha.erro.errada"), pedido -> { }));
+    }
+
+    /** O caixa já com a senha digitada, com dados de exemplo. */
+    private static TelaDoCaixa caixa(Minecraft jogo, PaginaDoTelefone pagina) {
+        return caixa(jogo, pagina, pedido -> { });
+    }
+
+    private static TelaDoCaixa caixa(Minecraft jogo, PaginaDoTelefone pagina,
+                                     Consumer<Object> envio) {
+        TelaDoCaixa tela = new TelaDoCaixa(estado(EstadoDoTelefone.Acesso.LIBERADO, ""), envio);
+        tela.usarNotasDeExemplo(new int[]{3, 2, 0, 7});
+        jogo.setScreen(tela);
+        tela.receber(conta());
+        tela.receber(new Destinatarios(pessoas()));
+        if (pagina != null) {
+            tela.abrir(pagina);
+        }
+        return tela;
+    }
+
+    /** A senha do saque, com o pedido no caminho; confere o que foi pedido. */
+    private static void sacando(Minecraft jogo) {
+        List<Object> pedidos = new ArrayList<>();
+        TelaDoCaixa tela = caixa(jogo, new CaixaConfirmarSaque(17_100), pedidos::add);
+        tela.keyPressed(GLFW.GLFW_KEY_ENTER, 0, 0);
+        digitar(tela, "1234");
+        tela.keyPressed(GLFW.GLFW_KEY_ENTER, 0, 0);
+        exigir(pedidos.stream().anyMatch(p -> p instanceof PedidoDoBanco b
+                && b.acao() == PedidoDoBanco.Acao.SACAR && b.noCaixa() && b.valor() == 17_100
+                && b.senha().equals("1234")), "Pedido de saque errado: " + pedidos);
+    }
+
+    /** O depósito com algumas notas escolhidas. */
+    private static void deposito(Minecraft jogo) {
+        TelaDoCaixa tela = caixa(jogo, new CaixaDeposito());
+        double mais = tela.esquerda() + 123;
+        for (int linha : new int[]{0, 0, 1, 3, 3, 3}) {
+            tela.mouseClicked(mais, tela.topo() + 14 + linha * 24, 0);
+        }
+    }
+
+    private static void exigir(boolean condicao, String problema) {
+        if (!condicao) {
+            throw new IllegalStateException(problema);
+        }
+    }
+
+    /** Os itens novos e o bloco do caixa, para conferir as texturas sem abrir um mundo. */
+    private static final class Vitrine extends Screen {
+        private Vitrine() {
+            super(Component.literal("Vitrine"));
+        }
+
+        @Override
+        public void render(GuiGraphics g, int mouseX, int mouseY, float parcial) {
+            g.fill(0, 0, width, height, 0xFF8B8B8B);
+            List<ItemStack> itens = List.of(new ItemStack(KSCashItens.CAIXA_ELETRONICO.get()),
+                    new ItemStack(KSCashItens.nota(1)), new ItemStack(KSCashItens.nota(20)),
+                    new ItemStack(KSCashItens.nota(50)), new ItemStack(KSCashItens.nota(100)));
+            for (int i = 0; i < itens.size(); i++) {
+                g.pose().pushPose();
+                g.pose().translate(width / 2.0F - 85 + i * 34, height / 2.0F - 105, 0);
+                g.pose().scale(2, 2, 1);
+                g.renderItem(itens.get(i), 0, 0);
+                g.pose().popPose();
+            }
+            desenharCaixa(g, width / 2.0F - 40, 30);
+            desenharCaixa(g, width / 2.0F + 40, -30);
+        }
+
+        /** As duas metades do bloco, de frente, viradas um pouco para mostrar o lado. */
+        private void desenharCaixa(GuiGraphics g, float x, float giro) {
+            PoseStack pose = g.pose();
+            pose.pushPose();
+            pose.translate(x, height / 2.0F + 80, 200);
+            pose.scale(52, -52, 52);
+            pose.mulPose(Axis.XP.rotationDegrees(15));
+            // A frente do bloco aponta para o norte; a câmera olha do sul.
+            pose.mulPose(Axis.YP.rotationDegrees(180 + giro));
+            pose.translate(-0.5F, 0, -0.5F);
+            Lighting.setupFor3DItems();
+            BlockState base = KSCashBlocos.CAIXA_ELETRONICO.get().defaultBlockState();
+            for (DoubleBlockHalf metade : DoubleBlockHalf.values()) {
+                pose.pushPose();
+                pose.translate(0, metade == DoubleBlockHalf.UPPER ? 1 : 0, 0);
+                minecraft.getBlockRenderer().renderSingleBlock(
+                        base.setValue(CaixaEletronicoBlock.METADE, metade), pose,
+                        g.bufferSource(), 0xF000F0, OverlayTexture.NO_OVERLAY);
+                pose.popPose();
+            }
+            g.flush();
+            pose.popPose();
         }
     }
 
@@ -186,7 +334,9 @@ public final class CapturaDeTelas {
     }
 
     private static ContaDoBanco conta() {
-        return new ContaDoBanco("Jogador_Exemplo", "7F3A91C2", 123_456, List.of(
+        return new ContaDoBanco("Jogador_Exemplo", "7F3A91C2", 123_456, 480_000, List.of(
+                new ContaDoBanco.Linha(TipoMovimento.SAQUE, 289_000, -17_100, "",
+                        "Saque no caixa eletrônico", "77777777"),
                 new ContaDoBanco.Linha(TipoMovimento.TRANSFERENCIA, 288_000, -2_500,
                         "Amigo_Teste", "Pizza de ontem, valeu!", "1A2B3C4D"),
                 new ContaDoBanco.Linha(TipoMovimento.TRANSFERENCIA, 264_000, 15_000,
@@ -197,6 +347,8 @@ public final class CapturaDeTelas {
                         "Salário da semana", "44444444"),
                 new ContaDoBanco.Linha(TipoMovimento.AJUSTE_ADMINISTRATIVO, 192_000, 5_000, "",
                         "Ajuste do administrador", "55555555"),
+                new ContaDoBanco.Linha(TipoMovimento.DEPOSITO, 1_000, 6_000, "",
+                        "Depósito no caixa eletrônico", "88888888"),
                 new ContaDoBanco.Linha(TipoMovimento.SALDO_INICIAL, 0, 10_000, "",
                         "Saldo inicial", "66666666")),
                 List.of(

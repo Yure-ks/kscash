@@ -48,6 +48,7 @@ public final class ServicoTelefone {
     private final Economia economia;
     private final ArquivoDoTelefone arquivo;
     private final ServicoBanco banco;
+    private final ServicoCaixa caixa;
     private final Senhas senhas = new Senhas(System::currentTimeMillis);
     private final CaixaDeAvisos avisos = new CaixaDeAvisos();
     /** Jogador → conta do telefone que ele abriu por último. */
@@ -64,6 +65,7 @@ public final class ServicoTelefone {
         this.economia = economia.economia();
         this.arquivo = new ArquivoDoTelefone(economia.pasta());
         this.banco = new ServicoBanco(servidor, this.economia, this);
+        this.caixa = new ServicoCaixa(servidor, this.economia, this);
     }
 
     public static Optional<ServicoTelefone> atual() {
@@ -72,6 +74,10 @@ public final class ServicoTelefone {
 
     public ServicoBanco banco() {
         return banco;
+    }
+
+    public ServicoCaixa caixa() {
+        return caixa;
     }
 
     static void iniciar(MinecraftServer servidor, ServicoEconomia economia) {
@@ -152,6 +158,7 @@ public final class ServicoTelefone {
         liberados.remove(jogador);
         ultimaTentativa.remove(jogador);
         banco.jogadorSaiu(jogador);
+        caixa.jogadorSaiu(jogador);
         pedidos.esquecer(jogador);
     }
 
@@ -287,6 +294,7 @@ public final class ServicoTelefone {
                     contas.remove(conta);
                 }
             });
+            caixa.revogar(conta, jogador.getUUID());
             notificar(conta, new CaixaDeAvisos.Aviso(agora(), "senha_trocada", 0, "", ""));
         }
         return resultado;
@@ -300,6 +308,7 @@ public final class ServicoTelefone {
         if (resultado == Senhas.Resultado.BLOQUEOU) {
             // Quem errou três vezes sai da conta, mesmo que já tivesse entrado.
             liberados.getOrDefault(jogador.getUUID(), new HashSet<>()).remove(conta);
+            caixa.revogar(conta, null);
             notificar(conta, new CaixaDeAvisos.Aviso(agora(), "senha_bloqueada", 0, "", ""));
         }
     }
@@ -315,6 +324,9 @@ public final class ServicoTelefone {
 
     /** Atualiza o saldo e o extrato de quem está com o KSbank dessas contas aberto. */
     void atualizarQuemEstaVendo(UUID... contas) {
+        for (UUID conta : contas) {
+            caixa.atualizarQuemEstaVendo(conta);
+        }
         for (ServerPlayer jogador : servidor.getPlayerList().getPlayers()) {
             UUID aberta = abertos.get(jogador.getUUID());
             for (UUID conta : contas) {
@@ -392,11 +404,38 @@ public final class ServicoTelefone {
                 ehDono ? avisos.de(conta) : List.of(), ehDono ? avisos.naoLidos(conta) : 0);
     }
 
+    /** O que o caixa mostra: a conta de quem o usa, sempre com a senha pedida de novo. */
+    EstadoDoTelefone estadoNoCaixa(UUID conta, boolean entrou, String erro) {
+        EstadoDoTelefone.Acesso acesso;
+        if (!senhas.disponivel()) {
+            acesso = EstadoDoTelefone.Acesso.INDISPONIVEL;
+        } else if (!senhas.existe(conta)) {
+            acesso = EstadoDoTelefone.Acesso.CRIAR_SENHA;
+        } else if (entrou) {
+            acesso = EstadoDoTelefone.Acesso.LIBERADO;
+        } else if (senhas.bloqueioRestante(conta) > 0) {
+            acesso = EstadoDoTelefone.Acesso.BLOQUEADO;
+        } else {
+            acesso = EstadoDoTelefone.Acesso.PEDIR_SENHA;
+        }
+        return new EstadoDoTelefone(conta, nomeDa(conta), true, acesso,
+                (int) Math.ceil(senhas.bloqueioRestante(conta) / 1000.0),
+                senhas.tentativasRestantes(conta), erro, List.of(), 0);
+    }
+
+    Senhas.Resultado criarSenhaDoBanco(UUID conta, String senha) {
+        Senhas.Resultado resultado = senhas.criar(conta, senha);
+        if (resultado == Senhas.Resultado.OK) {
+            salvarSenhas();
+        }
+        return resultado;
+    }
+
     private String nomeDa(UUID conta) {
         return economia.nomeDe(IdConta.jogador(conta)).orElse("?");
     }
 
-    private static String chaveDoErro(Senhas.Resultado resultado) {
+    static String chaveDoErro(Senhas.Resultado resultado) {
         return switch (resultado) {
             case ERRADA -> "kscash.senha.erro.errada";
             case FORMATO_INVALIDO -> "kscash.senha.erro.formato";
@@ -417,6 +456,7 @@ public final class ServicoTelefone {
             return false;
         }
         liberados.values().forEach(contas -> contas.remove(conta));
+        caixa.revogar(conta, null);
         salvarSenhas();
         notificar(conta, new CaixaDeAvisos.Aviso(agora(), "senha_redefinida", 0, "", ""));
         return true;
@@ -429,6 +469,8 @@ public final class ServicoTelefone {
             contas.remove(antiga);
             contas.remove(nova);
         });
+        caixa.revogar(antiga, null);
+        caixa.revogar(nova, null);
         salvarSenhas();
         salvar();
     }
@@ -452,7 +494,9 @@ public final class ServicoTelefone {
 
     void operacaoConcluida(Operacao operacao) {
         atualizarQuemEstaVendo(operacao.origem().uuid(), operacao.destino().uuid());
-        if (operacao.tipo() == TipoMovimento.MIGRACAO) {
+        // Quem saca ou deposita está olhando o caixa: não precisa de aviso.
+        if (operacao.tipo() == TipoMovimento.MIGRACAO || operacao.tipo() == TipoMovimento.SAQUE
+                || operacao.tipo() == TipoMovimento.DEPOSITO) {
             return;
         }
         String entrada = switch (operacao.tipo()) {
@@ -462,14 +506,14 @@ public final class ServicoTelefone {
             case CREDITO -> "credito";
             case ESTORNO -> "estorno_entrada";
             case AJUSTE_ADMINISTRATIVO -> "admin_mais";
-            case MIGRACAO -> null;
+            case MIGRACAO, SAQUE, DEPOSITO -> null;
         };
         String saida = switch (operacao.tipo()) {
             case TRANSFERENCIA -> "enviou";
             case COBRANCA -> "pagamento";
             case ESTORNO -> "estorno_saida";
             case AJUSTE_ADMINISTRATIVO -> "admin_menos";
-            case SALDO_INICIAL, CREDITO, MIGRACAO -> null;
+            case SALDO_INICIAL, CREDITO, MIGRACAO, SAQUE, DEPOSITO -> null;
         };
         avisarDaOperacao(operacao, operacao.destino(), operacao.origem(), entrada);
         avisarDaOperacao(operacao, operacao.origem(), operacao.destino(), saida);

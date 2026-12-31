@@ -8,6 +8,7 @@ import io.github.yure_ks.kscash.api.Resposta;
 import io.github.yure_ks.kscash.api.Resultado;
 import io.github.yure_ks.kscash.api.Transferencia;
 import io.github.yure_ks.kscash.nucleo.Economia;
+import io.github.yure_ks.kscash.nucleo.LimiteDeEnvios;
 import io.github.yure_ks.kscash.nucleo.Senhas;
 import io.github.yure_ks.kscash.rede.ContaDoBanco;
 import io.github.yure_ks.kscash.rede.Destinatarios;
@@ -26,8 +27,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * As operações do KSbank. Tudo é conferido aqui: se o jogador entrou na conta, se a senha
- * está certa e se o dinheiro pode sair.
+ * As operações do KSbank, pelo telefone ou pelo caixa eletrônico. Tudo é conferido aqui: se
+ * o jogador entrou na conta, se a senha está certa e se o dinheiro pode sair.
  */
 public final class ServicoBanco {
     /** Motivo gravado quando a pessoa não escreve mensagem. */
@@ -38,6 +39,8 @@ public final class ServicoBanco {
     private final Economia economia;
     private final ServicoTelefone telefone;
     private final Frequencia consultas = new Frequencia();
+    /** Vale para a conta, no telefone e no caixa; sair do servidor não libera. */
+    private final LimiteDeEnvios envios = new LimiteDeEnvios(() -> System.nanoTime() / 1_000_000);
 
     ServicoBanco(MinecraftServer servidor, Economia economia, ServicoTelefone telefone) {
         this.servidor = servidor;
@@ -46,33 +49,64 @@ public final class ServicoBanco {
     }
 
     public void atender(ServerPlayer jogador, PedidoDoBanco p) {
+        boolean noCaixa = p.noCaixa();
+        // Notas só no caixa; cobranças só no telefone.
+        boolean doLugarErrado = switch (p.acao()) {
+            case SACAR, DEPOSITAR -> !noCaixa;
+            case PAGAR, RECUSAR -> noCaixa;
+            default -> false;
+        };
+        if (doLugarErrado) {
+            return;
+        }
         boolean usaSenha = p.acao() == PedidoDoBanco.Acao.TRANSFERIR
                 || p.acao() == PedidoDoBanco.Acao.PAGAR
-                || p.acao() == PedidoDoBanco.Acao.TROCAR_SENHA;
+                || p.acao() == PedidoDoBanco.Acao.TROCAR_SENHA
+                || p.acao() == PedidoDoBanco.Acao.SACAR;
         if (usaSenha && !telefone.permitirTentativa(jogador.getUUID())) {
             RedeKSCash.enviar(jogador, falha(p.pedido(), "kscash.senha.erro.aguarde"));
             return;
         }
         if (!usaSenha && !permitirConsulta(jogador.getUUID(), p.acao())) {
-            if (p.acao() == PedidoDoBanco.Acao.RECUSAR) {
+            // Quem mandou estes fica esperando a resposta.
+            if (p.acao() == PedidoDoBanco.Acao.RECUSAR
+                    || p.acao() == PedidoDoBanco.Acao.DEPOSITAR) {
                 RedeKSCash.enviar(jogador, falha(p.pedido(), "kscash.senha.erro.aguarde"));
             }
             return;
         }
         switch (p.acao()) {
-            case ATUALIZAR -> conta(jogador).ifPresentOrElse(
+            case ATUALIZAR -> conta(jogador, noCaixa).ifPresentOrElse(
                     dados -> RedeKSCash.enviar(jogador, dados),
-                    () -> telefone.reenviarEstado(jogador));
-            case DESTINATARIOS -> destinatarios(jogador).ifPresentOrElse(
+                    () -> reenviarEstado(jogador, noCaixa));
+            case DESTINATARIOS -> destinatarios(jogador, noCaixa).ifPresentOrElse(
                     lista -> RedeKSCash.enviar(jogador, lista),
-                    () -> telefone.reenviarEstado(jogador));
-            case TRANSFERIR -> responder(jogador, p.pedido(), transferir(jogador, p.pedido(),
-                    p.alvo(), p.valor(), p.texto(), p.senha()));
-            case PAGAR -> responder(jogador, p.pedido(),
+                    () -> reenviarEstado(jogador, noCaixa));
+            case TRANSFERIR -> responder(jogador, noCaixa, p.pedido(), transferir(jogador,
+                    noCaixa, p.pedido(), p.alvo(), p.valor(), p.texto(), p.senha()));
+            case PAGAR -> responder(jogador, noCaixa, p.pedido(),
                     pagar(jogador, p.pedido(), p.alvo(), p.senha()));
-            case RECUSAR -> responder(jogador, p.pedido(), recusar(jogador, p.pedido(), p.alvo()));
-            case TROCAR_SENHA -> responder(jogador, p.pedido(),
-                    trocarSenha(jogador, p.pedido(), p.senha(), p.novaSenha()));
+            case RECUSAR -> responder(jogador, noCaixa, p.pedido(),
+                    recusar(jogador, p.pedido(), p.alvo()));
+            case TROCAR_SENHA -> responder(jogador, noCaixa, p.pedido(),
+                    trocarSenha(jogador, noCaixa, p.pedido(), p.senha(), p.novaSenha()));
+            case SACAR -> responder(jogador, noCaixa, p.pedido(),
+                    telefone.caixa().sacar(jogador, p.pedido(), p.valor(), p.senha()));
+            case DEPOSITAR -> responder(jogador, noCaixa, p.pedido(),
+                    telefone.caixa().depositar(jogador, p.pedido(), p.notas()));
+        }
+    }
+
+    /** A conta de quem pede, se entrou nela pelo caixa ou pelo telefone. */
+    private Optional<UUID> acesso(ServerPlayer jogador, boolean noCaixa) {
+        return noCaixa ? telefone.caixa().contaLiberada(jogador) : telefone.contaLiberada(jogador);
+    }
+
+    private void reenviarEstado(ServerPlayer jogador, boolean noCaixa) {
+        if (noCaixa) {
+            telefone.caixa().enviarEstado(jogador, "");
+        } else {
+            telefone.reenviarEstado(jogador);
         }
     }
 
@@ -84,18 +118,23 @@ public final class ServicoBanco {
         consultas.esquecer(jogador);
     }
 
-    private void responder(ServerPlayer jogador, UUID pedido, Optional<ResultadoDoBanco> resultado) {
+    private void responder(ServerPlayer jogador, boolean noCaixa, UUID pedido,
+                           Optional<ResultadoDoBanco> resultado) {
         RedeKSCash.enviar(jogador,
                 resultado.orElseGet(() -> falha(pedido, "kscash.banco.erro.sem_acesso")));
-        // Depois de um bloqueio, ou sem acesso, o telefone volta para a tela de senha.
+        // Depois de um bloqueio, ou sem acesso, a tela volta para a senha.
         if (resultado.map(r -> !r.ok()).orElse(true)) {
-            telefone.reenviarEstado(jogador);
+            reenviarEstado(jogador, noCaixa);
         }
     }
 
     /** Saldo, extrato e cobranças; vazio se o jogador não entrou na conta. */
     public Optional<ContaDoBanco> conta(ServerPlayer jogador) {
-        return telefone.contaLiberada(jogador).map(uuid -> {
+        return conta(jogador, false);
+    }
+
+    public Optional<ContaDoBanco> conta(ServerPlayer jogador, boolean noCaixa) {
+        return acesso(jogador, noCaixa).map(uuid -> {
             IdConta conta = IdConta.jogador(uuid);
             List<ContaDoBanco.Linha> extrato =
                     economia.historico(conta, ContaDoBanco.MAXIMO_DE_LINHAS).stream()
@@ -107,7 +146,7 @@ public final class ServicoBanco {
                     .map(this::pendente)
                     .toList();
             return new ContaDoBanco(nome(conta), codigo(uuid), economia.saldo(conta).orElse(0),
-                    extrato, cobrancas);
+                    economia.disponivelParaSaque(conta), extrato, cobrancas);
         });
     }
 
@@ -119,7 +158,11 @@ public final class ServicoBanco {
     }
 
     public Optional<Destinatarios> destinatarios(ServerPlayer jogador) {
-        return telefone.contaLiberada(jogador).map(conta -> new Destinatarios(
+        return destinatarios(jogador, false);
+    }
+
+    public Optional<Destinatarios> destinatarios(ServerPlayer jogador, boolean noCaixa) {
+        return acesso(jogador, noCaixa).map(conta -> new Destinatarios(
                 economia.contasAtivas().stream()
                         .filter(c -> !c.conta().uuid().equals(conta))
                         .map(c -> new Destinatarios.Pessoa(c.conta().uuid(), c.nome(),
@@ -132,7 +175,13 @@ public final class ServicoBanco {
 
     public Optional<ResultadoDoBanco> transferir(ServerPlayer jogador, UUID pedido, UUID destino,
                                                  long valor, String mensagem, String senha) {
-        return telefone.contaLiberada(jogador).map(conta -> {
+        return transferir(jogador, false, pedido, destino, valor, mensagem, senha);
+    }
+
+    public Optional<ResultadoDoBanco> transferir(ServerPlayer jogador, boolean noCaixa,
+                                                 UUID pedido, UUID destino, long valor,
+                                                 String mensagem, String senha) {
+        return acesso(jogador, noCaixa).map(conta -> {
             String texto = mensagem.strip();
             IdConta para = IdConta.jogador(destino);
             // Dados errados são recusados antes de gastar uma tentativa de senha.
@@ -145,21 +194,30 @@ public final class ServicoBanco {
             if (valor <= 0) {
                 return falha(pedido, chave(Resultado.VALOR_INVALIDO));
             }
+            Pedido chaveDoPedido = new Pedido(MOD, conta + ":" + pedido);
+            boolean jaFeito = economia.pedidoAtendido(chaveDoPedido);
+            IdConta de = IdConta.jogador(conta);
+            long espera = jaFeito ? 0 : envios.segundosDeEspera(de);
+            if (espera > 0) {
+                return new ResultadoDoBanco(pedido, false, "kscash.banco.erro.muitos_envios", 0,
+                        "", 0, 0, 0, espera);
+            }
             Optional<ResultadoDoBanco> recusa = semSenha(pedido, conta,
                     telefone.conferirSenha(jogador, conta, senha));
             if (recusa.isPresent()) {
                 return recusa.get();
             }
-            Pedido chaveDoPedido = new Pedido(MOD, conta + ":" + pedido);
             // Envio sem saldo nem chega à economia, para não acumular registros no arquivo.
             // Um pedido já atendido continua devolvendo o mesmo comprovante.
-            if (!economia.pedidoAtendido(chaveDoPedido)
-                    && economia.saldo(IdConta.jogador(conta)).orElse(0) < valor) {
+            if (!jaFeito && economia.saldo(de).orElse(0) < valor) {
                 return falha(pedido, chave(Resultado.SALDO_INSUFICIENTE));
             }
-            return doResultado(pedido, economia.transferir(new Transferencia(chaveDoPedido,
-                    IdConta.jogador(conta), para, valor,
-                    texto.isEmpty() ? SEM_MENSAGEM : texto)));
+            Resposta resposta = economia.transferir(new Transferencia(chaveDoPedido, de, para,
+                    valor, texto.isEmpty() ? SEM_MENSAGEM : texto));
+            if (!jaFeito && resposta.sucesso()) {
+                envios.anotar(de);
+            }
+            return doResultado(pedido, resposta);
         });
     }
 
@@ -179,26 +237,31 @@ public final class ServicoBanco {
             Resposta resposta = economia.recusarCobranca(IdConta.jogador(conta), cobranca);
             telefone.atualizarQuemEstaVendo(conta);
             return resposta.sucesso()
-                    ? new ResultadoDoBanco(pedido, true, "", 0, "", agora())
+                    ? ResultadoDoBanco.feito(pedido, "", agora(), 0, 0)
                     : falha(pedido, chave(resposta.resultado()));
         });
     }
 
     public Optional<ResultadoDoBanco> trocarSenha(ServerPlayer jogador, UUID pedido,
                                                   String atual, String nova) {
-        return telefone.contaLiberada(jogador).map(conta -> {
+        return trocarSenha(jogador, false, pedido, atual, nova);
+    }
+
+    public Optional<ResultadoDoBanco> trocarSenha(ServerPlayer jogador, boolean noCaixa,
+                                                  UUID pedido, String atual, String nova) {
+        return acesso(jogador, noCaixa).map(conta -> {
             // Como na criação, só o dono mexe na própria senha.
             if (!conta.equals(jogador.getUUID())) {
                 return falha(pedido, chave(Resultado.SEM_PERMISSAO));
             }
             Optional<ResultadoDoBanco> recusa = semSenha(pedido, conta,
                     telefone.trocarSenha(jogador, conta, atual, nova));
-            return recusa.orElseGet(
-                    () -> new ResultadoDoBanco(pedido, true, "", 0, "", agora()));
+            return recusa.orElseGet(() -> ResultadoDoBanco.feito(pedido, "", agora(), 0, 0));
         });
     }
 
-    private Optional<ResultadoDoBanco> semSenha(UUID pedido, UUID conta, Senhas.Resultado senha) {
+    /** Vazio se a senha conferiu; senão, o que responder. */
+    Optional<ResultadoDoBanco> semSenha(UUID pedido, UUID conta, Senhas.Resultado senha) {
         String erro = switch (senha) {
             case OK -> null;
             case ERRADA -> "kscash.senha.erro.errada";
@@ -207,20 +270,20 @@ public final class ServicoBanco {
             case JA_EXISTE, SEM_SENHA, INDISPONIVEL -> "kscash.senha.indisponivel";
         };
         return erro == null ? Optional.empty() : Optional.of(new ResultadoDoBanco(pedido, false,
-                erro, telefone.tentativasRestantes(conta), "", 0));
+                erro, telefone.tentativasRestantes(conta), "", 0, 0, 0, 0));
     }
 
     private ResultadoDoBanco doResultado(UUID pedido, Resposta resposta) {
         return resposta.sucesso()
-                ? new ResultadoDoBanco(pedido, true, "", 0, codigo(resposta.id()), agora())
+                ? ResultadoDoBanco.feito(pedido, codigo(resposta.id()), agora(), 0, 0)
                 : falha(pedido, chave(resposta.resultado()));
     }
 
     private static ResultadoDoBanco falha(UUID pedido, String erro) {
-        return new ResultadoDoBanco(pedido, false, erro, 0, "", 0);
+        return ResultadoDoBanco.falha(pedido, erro);
     }
 
-    private static String chave(Resultado resultado) {
+    static String chave(Resultado resultado) {
         return "kscash.resultado." + resultado.name().toLowerCase(Locale.ROOT);
     }
 
@@ -249,7 +312,7 @@ public final class ServicoBanco {
     }
 
     /** Os primeiros 8 caracteres, para o comprovante. */
-    private static String codigo(UUID id) {
+    static String codigo(UUID id) {
         return id.toString().substring(0, 8).toUpperCase(Locale.ROOT);
     }
 

@@ -1,0 +1,34 @@
+{
+  "variants": {
+    "facing=north,half=lower": {
+      "model": "kscash:block/caixa_eletronico_baixo"
+    },
+    "facing=north,half=upper": {
+      "model": "kscash:block/caixa_eletronico_cima"
+    },
+    "facing=east,half=lower": {
+      "model": "kscash:block/caixa_eletronico_baixo",
+      "y": 90
+    },
+    "facing=east,half=upper": {
+      "model": "kscash:block/caixa_eletronico_cima",
+      "y": 90
+    },
+    "facing=south,half=lower": {
+      "model": "kscash:block/caixa_eletronico_baixo",
+      "y": 180
+    },
+    "facing=south,half=upper": {
+      "model": "kscash:block/caixa_eletronico_cima",
+      "y": 180
+    },
+    "facing=west,half=lower": {
+      "model": "kscash:block/caixa_eletronico_baixo",
+      "y": 270
+    },
+    "facing=west,half=upper": {
+      "model": "kscash:block/caixa_eletronico_cima",
+      "y": 270
+    }
+  }
+}

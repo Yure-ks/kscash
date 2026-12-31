@@ -27,6 +27,7 @@ final class BancoSenha extends PaginaDoTelefone implements EsperaResultado {
     private final Component detalhe;
     private final BiFunction<UUID, String, PedidoDoBanco> montar;
     private final BiConsumer<TelaDoTelefone, ResultadoDoBanco> aoConcluir;
+    private final String aguarde;
     /** O mesmo código em todas as tentativas: nunca paga duas vezes. */
     private final UUID pedido;
     private String digitado = "";
@@ -37,6 +38,14 @@ final class BancoSenha extends PaginaDoTelefone implements EsperaResultado {
     BancoSenha(String pagamento, Component acao, Component detalhe,
                BiFunction<UUID, String, PedidoDoBanco> montar,
                BiConsumer<TelaDoTelefone, ResultadoDoBanco> aoConcluir) {
+        this(pagamento, "kscash.banco.enviando", acao, detalhe, montar, aoConcluir);
+    }
+
+    /** @param aguarde chave do texto mostrado enquanto o servidor não responde */
+    BancoSenha(String pagamento, String aguarde, Component acao, Component detalhe,
+               BiFunction<UUID, String, PedidoDoBanco> montar,
+               BiConsumer<TelaDoTelefone, ResultadoDoBanco> aoConcluir) {
+        this.aguarde = aguarde;
         this.pedido = PedidosSemResposta.codigo(pagamento);
         this.acao = acao;
         this.detalhe = detalhe;
@@ -60,7 +69,7 @@ final class BancoSenha extends PaginaDoTelefone implements EsperaResultado {
         Desenho.centrado(g, fonte, acao, meio, y + 3, Desenho.TEXTO);
         Desenho.paragrafo(g, fonte, detalhe, x, y + 14, largura, 1, Desenho.APAGADO, true);
         Desenho.centrado(g, fonte, Component.translatable(esperando
-                ? "kscash.banco.enviando" : "kscash.banco.digite_sua_senha"), meio, y + 29,
+                ? aguarde : "kscash.banco.digite_sua_senha"), meio, y + 29,
                 Desenho.TEXTO);
         Toque.pontos(g, meio, y + 42, digitado.length());
         Toque.teclado(g, fonte, Toque.TECLADO_DE_SENHA, meio, y + TECLADO, TECLA, mouseX, mouseY);
@@ -151,7 +160,10 @@ final class BancoSenha extends PaginaDoTelefone implements EsperaResultado {
             erro = Component.translatable(resultado.erro(), resultado.tentativas());
         } else {
             tela.voltarAoApp();
-            tela.abrir(BancoRecibo.falha(resultado.erro()));
+            // Só a mensagem dos envios demais usa o tempo que falta.
+            long espera = resultado.espera();
+            tela.abrir(BancoRecibo.falha(Component.translatable(resultado.erro(),
+                    String.format("%d:%02d", espera / 60, espera % 60))));
         }
     }
 }

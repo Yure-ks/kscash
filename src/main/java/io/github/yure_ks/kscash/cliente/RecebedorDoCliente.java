@@ -4,6 +4,7 @@ import io.github.yure_ks.kscash.rede.AvisoNovo;
 import io.github.yure_ks.kscash.rede.ContaDoBanco;
 import io.github.yure_ks.kscash.rede.Destinatarios;
 import io.github.yure_ks.kscash.rede.RedeKSCash;
+import io.github.yure_ks.kscash.rede.RespostaDoCaixa;
 import io.github.yure_ks.kscash.rede.RespostaDoTelefone;
 import io.github.yure_ks.kscash.rede.ResultadoDoBanco;
 import net.minecraft.client.Minecraft;
@@ -12,10 +13,24 @@ import net.minecraft.client.Minecraft;
 public final class RecebedorDoCliente {
     public static void receber(RespostaDoTelefone resposta) {
         Minecraft jogo = Minecraft.getInstance();
-        if (jogo.screen instanceof TelaDoTelefone tela) {
+        // Uma atualização do telefone não mexe no caixa, que também é uma TelaDoTelefone.
+        if (jogo.screen instanceof TelaDoTelefone tela && !(tela instanceof TelaDoCaixa)) {
             tela.atualizar(resposta.estado());
         } else if (resposta.abrir()) {
             jogo.setScreen(new TelaDoTelefone(resposta.estado(), RedeKSCash.CANAL::sendToServer));
+        }
+    }
+
+    public static void caixa(RespostaDoCaixa resposta) {
+        Minecraft jogo = Minecraft.getInstance();
+        if (resposta.tipo() == RespostaDoCaixa.Tipo.ABRIR) {
+            jogo.setScreen(new TelaDoCaixa(resposta.estado(), RedeKSCash.CANAL::sendToServer));
+        } else if (jogo.screen instanceof TelaDoCaixa tela) {
+            if (resposta.tipo() == RespostaDoCaixa.Tipo.FECHAR) {
+                jogo.setScreen(null);
+            } else {
+                tela.atualizar(resposta.estado());
+            }
         }
     }
 

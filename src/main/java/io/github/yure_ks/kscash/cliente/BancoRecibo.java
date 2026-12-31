@@ -30,7 +30,11 @@ final class BancoRecibo extends PaginaDoTelefone {
     }
 
     static BancoRecibo falha(String chave) {
-        return new BancoRecibo(false, Component.translatable(chave), null, List.of());
+        return falha(Component.translatable(chave));
+    }
+
+    static BancoRecibo falha(Component frase) {
+        return new BancoRecibo(false, frase, null, List.of());
     }
 
     @Override

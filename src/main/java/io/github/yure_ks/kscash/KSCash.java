@@ -2,6 +2,7 @@ package io.github.yure_ks.kscash;
 
 import com.mojang.logging.LogUtils;
 import io.github.yure_ks.kscash.conteudo.KSCashAbas;
+import io.github.yure_ks.kscash.conteudo.KSCashBlocos;
 import io.github.yure_ks.kscash.conteudo.KSCashItens;
 import io.github.yure_ks.kscash.rede.RedeKSCash;
 import io.github.yure_ks.kscash.servidor.EventosServidor;
@@ -23,6 +24,7 @@ public final class KSCash {
 
     public KSCash(FMLJavaModLoadingContext contexto) {
         IEventBus barramento = contexto.getModEventBus();
+        KSCashBlocos.registrar(barramento);
         KSCashItens.registrar(barramento);
         KSCashAbas.registrar(barramento);
         RedeKSCash.registrar();

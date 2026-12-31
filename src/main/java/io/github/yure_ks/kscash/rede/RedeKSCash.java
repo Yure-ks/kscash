@@ -17,7 +17,7 @@ import java.util.function.Supplier;
 
 /** A conversa entre o telefone (cliente) e o servidor. */
 public final class RedeKSCash {
-    private static final String VERSAO = "2";
+    private static final String VERSAO = "3";
     public static final SimpleChannel CANAL = NetworkRegistry.newSimpleChannel(
             ResourceLocation.fromNamespaceAndPath(KSCash.MOD_ID, "telefone"),
             () -> VERSAO, VERSAO::equals, VERSAO::equals);
@@ -58,6 +58,31 @@ public final class RedeKSCash {
                 .decoder(ResultadoDoBanco::ler)
                 .consumerMainThread(RedeKSCash::aoReceberResultado)
                 .add();
+        CANAL.messageBuilder(PedidoDoCaixa.class, 7, NetworkDirection.PLAY_TO_SERVER)
+                .encoder(PedidoDoCaixa::escrever)
+                .decoder(PedidoDoCaixa::ler)
+                .consumerMainThread(RedeKSCash::aoPedirAoCaixa)
+                .add();
+        CANAL.messageBuilder(RespostaDoCaixa.class, 8, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(RespostaDoCaixa::escrever)
+                .decoder(RespostaDoCaixa::ler)
+                .consumerMainThread(RedeKSCash::aoReceberDoCaixa)
+                .add();
+    }
+
+    private static void aoPedirAoCaixa(PedidoDoCaixa pedido,
+                                       Supplier<NetworkEvent.Context> contexto) {
+        ServerPlayer jogador = contexto.get().getSender();
+        if (jogador != null) {
+            ServicoTelefone.atual()
+                    .ifPresent(servico -> servico.caixa().atender(jogador, pedido));
+        }
+    }
+
+    private static void aoReceberDoCaixa(RespostaDoCaixa resposta,
+                                         Supplier<NetworkEvent.Context> contexto) {
+        DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
+                () -> () -> RecebedorDoCliente.caixa(resposta));
     }
 
     public static void enviar(ServerPlayer jogador, Object mensagem) {
