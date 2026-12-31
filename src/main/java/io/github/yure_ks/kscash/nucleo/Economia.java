@@ -18,6 +18,7 @@ import io.github.yure_ks.kscash.api.Venda;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -60,6 +61,9 @@ public final class Economia {
     private final Map<UUID, Long> estornado = new HashMap<>();
     private final Map<CreditoDoDia, Long> creditado = new HashMap<>();
     private final Map<Long, Dia> dias = new HashMap<>();
+    /** Notas que ainda podem ser depositadas, por série: na ordem de {@link Cedulas#VALORES}. */
+    private final Map<UUID, Serie> series = new LinkedHashMap<>();
+    private final Map<SaqueDeHoje, Long> sacado = new HashMap<>();
     /** Contas de jogadores; a ordem vai da vista há mais tempo para a mais recente. */
     private final Map<IdConta, Cadastro> cadastros = new LinkedHashMap<>();
     private final List<Transacao> novas = new ArrayList<>();
@@ -408,6 +412,145 @@ public final class Economia {
         });
     }
 
+    // ----- Notas -----
+
+    /** A resposta de um saque e as notas a entregar; sem notas se falhou ou é repetido. */
+    public record Saque(Resposta resposta, List<Cedulas.Maco> notas) {
+    }
+
+    /** A resposta de um depósito, o que foi aceito e o total em centavos. */
+    public record Deposito(Resposta resposta, List<Cedulas.Maco> aceitas, long total) {
+    }
+
+    /**
+     * Tira do saldo um valor inteiro em K$ e cria uma série com o menor número de notas.
+     * Quem chama entrega as notas devolvidas. Repetir o pedido não entrega outra vez.
+     */
+    public Saque sacar(Pedido pedido, IdConta conta, long valor) {
+        if (!pedidoValido(pedido) || !contaValida(conta)) {
+            return new Saque(Resposta.falha(Resultado.PEDIDO_INVALIDO), List.of());
+        }
+        if (!valorValido(valor) || valor % 100 != 0) {
+            return new Saque(Resposta.falha(Resultado.VALOR_INVALIDO), List.of());
+        }
+        synchronized (this) {
+            // Recusas comuns não são guardadas, para o arquivo não crescer à toa.
+            if (!atendidos.containsKey(pedido) && !bloqueada) {
+                if (!ativa(conta)) {
+                    return new Saque(Resposta.falha(Resultado.CONTA_INEXISTENTE), List.of());
+                }
+                if (valor > disponivelParaSaque(conta)) {
+                    return new Saque(Resposta.falha(Resultado.LIMITE_EXCEDIDO), List.of());
+                }
+                if (livro.saldo(conta) < valor) {
+                    return new Saque(Resposta.falha(Resultado.SALDO_INSUFICIENTE), List.of());
+                }
+            }
+        }
+        Operacao operacao = new Operacao(TipoMovimento.SAQUE, "kscash", conta, IdConta.NOTAS,
+                valor, "Saque no caixa eletrônico");
+        List<Cedulas.Maco> entregar = new ArrayList<>();
+        Resposta resposta = atender(pedido, assinatura("sacar", conta, valor), operacao, () -> {
+            if (valor > disponivelParaSaque(conta)) {
+                return Resposta.falha(Resultado.LIMITE_EXCEDIDO);
+            }
+            Resposta feita = efetuar(operacao);
+            if (feita.sucesso()) {
+                int[] quantidades = Cedulas.distribuir(valor / 100);
+                series.put(feita.id(), new Serie(conta, relogio.dia(), quantidades));
+                sacado.merge(new SaqueDeHoje(relogio.dia(), conta), valor, Math::addExact);
+                entregar.addAll(Cedulas.macos(feita.id(), quantidades));
+            }
+            return feita;
+        });
+        return new Saque(resposta, List.copyOf(entregar));
+    }
+
+    /**
+     * Transforma notas em saldo. De cada série só é aceito o que o banco ainda espera
+     * receber, então cópias e notas inventadas não valem nada. Quem chama já deve ter
+     * tirado as notas do jogador e devolve as que não forem aceitas.
+     */
+    public Deposito depositar(Pedido pedido, IdConta conta, List<Cedulas.Maco> notas) {
+        if (!pedidoValido(pedido) || !contaValida(conta) || notas == null || notas.isEmpty()
+                || notas.stream().anyMatch(m -> m == null || m.serie() == null
+                || !Cedulas.VALORES.contains(m.valor()) || m.quantidade() <= 0)) {
+            return new Deposito(Resposta.falha(Resultado.PEDIDO_INVALIDO), List.of(), 0);
+        }
+        long previsto;
+        synchronized (this) {
+            previsto = totalDe(aceitaveis(notas));
+            if (!atendidos.containsKey(pedido) && !bloqueada) {
+                if (!ativa(conta)) {
+                    return new Deposito(Resposta.falha(Resultado.CONTA_INEXISTENTE), List.of(), 0);
+                }
+                if (previsto == 0) {
+                    return new Deposito(Resposta.falha(Resultado.NAO_ENCONTRADA), List.of(), 0);
+                }
+            }
+        }
+        Operacao operacao = previsto == 0 ? null : new Operacao(TipoMovimento.DEPOSITO, "kscash",
+                IdConta.NOTAS, conta, previsto, "Depósito no caixa eletrônico");
+        StringBuilder conteudo = new StringBuilder(assinatura("depositar", conta));
+        notas.forEach(m -> conteudo.append(assinatura("", m.serie(), m.valor(), m.quantidade())));
+        List<Cedulas.Maco> aceitas = new ArrayList<>();
+        Resposta resposta = atender(pedido, conteudo.toString(), operacao, () -> {
+            List<Cedulas.Maco> agora = aceitaveis(notas);
+            if (operacao == null || totalDe(agora) != operacao.valor()) {
+                // As séries mudaram enquanto os outros mods eram avisados.
+                return Resposta.falha(Resultado.CANCELADA);
+            }
+            Resposta feita = efetuar(operacao);
+            if (feita.sucesso()) {
+                agora.forEach(this::baixar);
+                aceitas.addAll(agora);
+            }
+            return feita;
+        });
+        return new Deposito(resposta, List.copyOf(aceitas), totalDe(aceitas));
+    }
+
+    /** Quanto a conta ainda pode sacar hoje, em centavos. */
+    public synchronized long disponivelParaSaque(IdConta conta) {
+        return Math.max(0, regras.limiteSaqueDiario()
+                - sacado.getOrDefault(new SaqueDeHoje(relogio.dia(), conta), 0L));
+    }
+
+    /** Junta os maços repetidos e corta o que passa do que cada série ainda espera. */
+    private List<Cedulas.Maco> aceitaveis(List<Cedulas.Maco> notas) {
+        Map<UUID, long[]> pedidas = new LinkedHashMap<>();
+        for (Cedulas.Maco maco : notas) {
+            pedidas.computeIfAbsent(maco.serie(), s -> new long[Cedulas.VALORES.size()])
+                    [Cedulas.VALORES.indexOf(maco.valor())] += maco.quantidade();
+        }
+        List<Cedulas.Maco> aceitas = new ArrayList<>();
+        pedidas.forEach((id, quantidades) -> {
+            Serie serie = series.get(id);
+            if (serie == null) {
+                return;
+            }
+            for (int i = 0; i < quantidades.length; i++) {
+                int aceita = (int) Math.min(quantidades[i], serie.restam[i]);
+                if (aceita > 0) {
+                    aceitas.add(new Cedulas.Maco(id, Cedulas.VALORES.get(i), aceita));
+                }
+            }
+        });
+        return aceitas;
+    }
+
+    private void baixar(Cedulas.Maco maco) {
+        Serie serie = series.get(maco.serie());
+        serie.restam[Cedulas.VALORES.indexOf(maco.valor())] -= maco.quantidade();
+        if (serie.vazia()) {
+            series.remove(maco.serie());
+        }
+    }
+
+    private static long totalDe(List<Cedulas.Maco> notas) {
+        return notas.stream().mapToLong(m -> 100L * m.valor() * m.quantidade()).sum();
+    }
+
     // ----- Cobranças à distância -----
 
     public Resposta criarCobranca(Cobranca cobranca) {
@@ -551,6 +694,10 @@ public final class Economia {
         if (!bloqueada && !livro.integro()) {
             bloquear("as contas não fecham");
         }
+        if (!bloqueada && livro.saldo(IdConta.NOTAS)
+                != series.values().stream().mapToLong(Serie::valor).sum()) {
+            bloquear("as notas em circulação não batem com as séries");
+        }
         return !bloqueada;
     }
 
@@ -587,6 +734,7 @@ public final class Economia {
         cobrancas.values().removeIf(c -> c.situacao != SituacaoCobranca.PENDENTE
                 && c.diaCriada < limite);
         creditado.keySet().removeIf(c -> c.dia() < relogio.dia());
+        sacado.keySet().removeIf(c -> c.dia() < relogio.dia());
         livro.podar(MOVIMENTOS_POR_CONTA, t -> t.tipo() == TipoMovimento.COBRANCA
                 && t.tick() / Relogio.TICKS_POR_DIA >= limite);
         estornado.keySet().removeIf(id -> livro.transacao(id) == null);
@@ -617,8 +765,17 @@ public final class Economia {
                 .map(e -> new Estado.ResumoDoDia(e.getKey(), e.getValue().criado,
                         e.getValue().removido, e.getValue().vendas, e.getValue().saldoInicial))
                 .toList();
+        List<Estado.SerieDeCedulas> emitidas = series.entrySet().stream()
+                .map(e -> new Estado.SerieDeCedulas(e.getKey(), e.getValue().conta,
+                        e.getValue().dia, e.getValue().restam[0], e.getValue().restam[1],
+                        e.getValue().restam[2], e.getValue().restam[3]))
+                .toList();
+        List<Estado.SaqueDoDia> saques = sacado.entrySet().stream()
+                .map(e -> new Estado.SaqueDoDia(e.getKey().dia(), e.getKey().conta(),
+                        e.getValue()))
+                .toList();
         return new Estado(contas, livro.todas(), pedidos, feitas, new HashMap<>(estornado),
-                creditos, resumos, proximoNumero);
+                creditos, resumos, proximoNumero, emitidas, saques);
     }
 
     /**
@@ -636,6 +793,8 @@ public final class Economia {
         estornado.clear();
         creditado.clear();
         dias.clear();
+        series.clear();
+        sacado.clear();
         novas.clear();
         for (Estado.Conta c : estado.contas()) {
             livro.restaurarSaldo(c.id(), c.saldo());
@@ -658,6 +817,10 @@ public final class Economia {
             cobrancas.put(c.id(), guardada);
         });
         estornado.putAll(estado.estornado());
+        estado.series().forEach(e -> series.put(e.id(), new Serie(e.conta(), e.dia(),
+                new int[]{e.de100(), e.de50(), e.de20(), e.de1()})));
+        estado.saques().forEach(e ->
+                sacado.put(new SaqueDeHoje(e.dia(), e.conta()), e.valor()));
         estado.creditado().forEach(c ->
                 creditado.put(new CreditoDoDia(c.dia(), c.modId()), c.valor()));
         estado.dias().forEach(d -> {
@@ -679,7 +842,8 @@ public final class Economia {
         exigir(estado != null && estado.contas() != null && estado.transacoes() != null
                 && estado.pedidos() != null && estado.cobrancas() != null
                 && estado.estornado() != null && estado.creditado() != null
-                && estado.dias() != null, "faltam partes");
+                && estado.dias() != null && estado.series() != null && estado.saques() != null,
+                "faltam partes");
         Map<IdConta, Estado.Conta> contas = new HashMap<>();
         long soma = 0;
         for (Estado.Conta c : estado.contas()) {
@@ -706,6 +870,19 @@ public final class Economia {
                 && c.cobranca() != null && c.cobranca().pedido() != null
                 && c.cobranca().pagador() != null && c.situacao() != null),
                 "cobrança incompleta");
+        Set<UUID> vistas = new HashSet<>();
+        long emNotas = 0;
+        for (Estado.SerieDeCedulas e : estado.series()) {
+            exigir(e != null && e.id() != null && e.conta() != null && vistas.add(e.id())
+                    && e.de100() >= 0 && e.de50() >= 0 && e.de20() >= 0 && e.de1() >= 0,
+                    "série de notas incompleta ou repetida");
+            emNotas = Math.addExact(emNotas,
+                    100 * (100L * e.de100() + 50L * e.de50() + 20L * e.de20() + e.de1()));
+        }
+        exigir(contas.get(IdConta.NOTAS).saldo() == emNotas,
+                "as notas em circulação não batem com as séries");
+        exigir(estado.saques().stream().allMatch(e -> e != null && e.conta() != null
+                && e.valor() >= 0), "saque incompleto");
     }
 
     private static void exigir(boolean condicao, String problema) {
@@ -975,6 +1152,34 @@ public final class Economia {
     }
 
     private record CreditoDoDia(long dia, String modId) {
+    }
+
+    private record SaqueDeHoje(long dia, IdConta conta) {
+    }
+
+    private static final class Serie {
+        private final IdConta conta;
+        private final long dia;
+        private final int[] restam;
+
+        private Serie(IdConta conta, long dia, int[] restam) {
+            this.conta = conta;
+            this.dia = dia;
+            this.restam = restam.clone();
+        }
+
+        private boolean vazia() {
+            return Arrays.stream(restam).allMatch(n -> n == 0);
+        }
+
+        /** Quanto as notas que faltam voltar valem, em centavos. */
+        private long valor() {
+            long total = 0;
+            for (int i = 0; i < restam.length; i++) {
+                total += 100L * Cedulas.VALORES.get(i) * restam[i];
+            }
+            return total;
+        }
     }
 
     private static final class Cadastro {

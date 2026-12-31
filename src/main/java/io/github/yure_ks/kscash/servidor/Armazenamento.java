@@ -1,6 +1,7 @@
 package io.github.yure_ks.kscash.servidor;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import io.github.yure_ks.kscash.nucleo.Economia;
@@ -28,9 +29,11 @@ import java.util.List;
  * kscash/copias/economia-1.json    cópia anterior (até 5; a 1 é a mais recente)
  * kscash/historico/2026-12.jsonl   todas as transações, um arquivo por mês
  * </pre>
+ * Versão 1 (até o KScash 0.6): sem notas. Versão 2: com séries de notas e saques do dia.
+ * Um KScash antigo recusa arquivos mais novos, para não apagar o que não conhece.
  */
 public final class Armazenamento {
-    public static final int VERSAO = 1;
+    public static final int VERSAO = 2;
     public static final int COPIAS = 5;
 
     private static final DateTimeFormatter DATA = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
@@ -189,12 +192,17 @@ public final class Armazenamento {
         try {
             JsonObject raiz = JsonParser.parseString(Files.readString(origem)).getAsJsonObject();
             int versao = raiz.get("versao").getAsInt();
-            if (versao != VERSAO) {
+            if (versao < 1 || versao > VERSAO) {
                 return Leitura.danificado(versao > VERSAO
                         ? "feito por uma versão mais nova do KScash"
                         : "versão de dados desconhecida");
             }
-            Estado estado = gson.fromJson(raiz.get("dados"), Estado.class);
+            JsonObject dados = raiz.getAsJsonObject("dados");
+            if (versao == 1) {
+                dados.add("series", new JsonArray());
+                dados.add("saques", new JsonArray());
+            }
+            Estado estado = gson.fromJson(dados, Estado.class);
             Economia.conferirEstado(estado);
             return new Leitura(Situacao.OK, estado, null);
         } catch (IOException | RuntimeException erro) {

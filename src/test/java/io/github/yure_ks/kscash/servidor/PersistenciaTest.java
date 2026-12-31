@@ -335,4 +335,26 @@ public class PersistenciaTest {
         Indicadores hoje = p.economia().indicadores(0);
         assertEquals(500, hoje.removido());
     }
+
+    @Test
+    public void notasSobrevivemAoReabrirEArquivoAdulteradoBloqueia() throws IOException {
+        Persistencia p = comDados();
+        var saque = p.economia().sacar(new Pedido("kscash", "s1"), ana, 2_000);
+        assertTrue(saque.resposta().sucesso());
+        p.salvar();
+        assertTrue(Files.readString(pasta().resolve("economia.json")).contains("\"versao\":2"));
+
+        Persistencia reaberta = abrir(pasta());
+        assertEquals("", reaberta.economia().motivoDoBloqueio().orElse(""));
+        assertEquals(2_000, reaberta.economia()
+                .depositar(new Pedido("kscash", "d1"), bia, saque.notas()).total());
+
+        // Aumentar as notas de uma série no arquivo não pode passar.
+        String arquivo = Files.readString(pasta().resolve("economia.json"));
+        assertTrue(arquivo.contains("\"de20\":1"));
+        Files.writeString(pasta().resolve("economia.json"),
+                arquivo.replace("\"de20\":1", "\"de20\":50"));
+        assertTrue(abrir(pasta()).economia().motivoDoBloqueio().orElse("")
+                .contains("notas em circulação"));
+    }
 }

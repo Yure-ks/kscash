@@ -16,7 +16,8 @@ import java.util.UUID;
  */
 public record Estado(List<Conta> contas, List<Transacao> transacoes, List<PedidoFeito> pedidos,
                      List<CobrancaFeita> cobrancas, Map<UUID, Long> estornado,
-                     List<CreditoFeito> creditado, List<ResumoDoDia> dias, long proximoNumero) {
+                     List<CreditoFeito> creditado, List<ResumoDoDia> dias, long proximoNumero,
+                     List<SerieDeCedulas> series, List<SaqueDoDia> saques) {
 
     /**
      * @param substituidaPor preenchido quando a conta foi migrada e não vale mais
@@ -38,5 +39,18 @@ public record Estado(List<Conta> contas, List<Transacao> transacoes, List<Pedido
 
     public record ResumoDoDia(long dia, long criado, long removido, long vendas,
                               long saldoInicial) {
+    }
+
+    /**
+     * Um saque e quantas notas dele ainda podem ser depositadas.
+     *
+     * @param conta quem sacou; as notas podem ser depositadas por qualquer pessoa
+     */
+    public record SerieDeCedulas(UUID id, IdConta conta, long dia, int de100, int de50,
+                                 int de20, int de1) {
+    }
+
+    /** Quanto uma conta já sacou num dia de Minecraft, para o limite diário. */
+    public record SaqueDoDia(long dia, IdConta conta, long valor) {
     }
 }
