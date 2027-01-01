@@ -193,7 +193,7 @@ final class Comandos {
         if (!resposta.sucesso()) {
             return falhar(c, motivo(resposta.resultado()));
         }
-        s.salvar();
+        s.salvarComInventarios();
         ServicoTelefone.atual().ifPresent(t -> t.migrar(antiga.get().uuid(), nova.get().uuid()));
         return responder(c, Component.translatable("kscash.migrar.feito", texto(c, "antigo"),
                 texto(c, "novo"),

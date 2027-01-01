@@ -193,5 +193,7 @@
   "kscash.caixa.erro.repetido": "Esse depósito já foi feito.",
   "kscash.banco.erro.muitos_envios": "Muitos envios seguidos. Por segurança, envie de novo daqui a %s.",
   "kscash.mov.saque": "Saque",
-  "kscash.mov.deposito": "Depósito"
+  "kscash.mov.deposito": "Depósito",
+  "kscash.caixa.em_uma_nota": "Em 1 nota",
+  "kscash.caixa.em_notas": "Em %s notas"
 }

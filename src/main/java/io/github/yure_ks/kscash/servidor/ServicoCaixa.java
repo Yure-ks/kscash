@@ -191,6 +191,9 @@ public final class ServicoCaixa {
                 return ResultadoDoBanco.falha(pedido, "kscash.caixa.erro.inventario_cheio");
             }
             Economia.Saque saque = economia.sacar(chave, id, valor);
+            if (!saque.notas().isEmpty()) {
+                ServicoEconomia.atual().ifPresent(ServicoEconomia::notasMudaram);
+            }
             saque.notas().forEach(maco -> entregar(jogador,
                     NotaItem.criar(maco.valor(), maco.serie(), 1), maco.quantidade()));
             return saque.resposta().sucesso()
@@ -257,12 +260,21 @@ public final class ServicoCaixa {
                     .map(e -> new Cedulas.Maco(e.getKey().serie(), e.getKey().valor(),
                             e.getValue()))
                     .toList();
-            Economia.Deposito deposito = economia.depositar(chave, IdConta.jogador(conta), macos);
+            Economia.Deposito deposito = null;
+            try {
+                deposito = economia.depositar(chave, IdConta.jogador(conta), macos);
+            } finally {
+                // Recusado, ou um erro de outro mod: as notas voltam. Devolver nunca cria
+                // dinheiro, porque o banco sabe quais notas ainda valem.
+                if (deposito == null || !deposito.resposta().sucesso()) {
+                    retiradas.forEach(item -> entregar(jogador, item, item.getCount()));
+                }
+            }
             if (!deposito.resposta().sucesso()) {
-                retiradas.forEach(item -> entregar(jogador, item, item.getCount()));
                 return ResultadoDoBanco.falha(pedido,
                         ServicoBanco.chave(deposito.resposta().resultado()));
             }
+            ServicoEconomia.atual().ifPresent(ServicoEconomia::notasMudaram);
             return ResultadoDoBanco.feito(pedido, ServicoBanco.codigo(deposito.resposta().id()),
                     agora(), deposito.total(), recusadas);
         });

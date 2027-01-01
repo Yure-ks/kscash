@@ -52,9 +52,19 @@ public final class Persistencia {
         }
         economia.podar();
         semHistorico.addAll(economia.drenarNovas());
-        armazenamento.anotarHistorico(semHistorico);
-        semHistorico.clear();
+        IOException semRegistro = null;
+        try {
+            armazenamento.anotarHistorico(semHistorico);
+            semHistorico.clear();
+        } catch (IOException erro) {
+            // Os saldos são gravados mesmo assim: sem isso, os inventários ficariam à
+            // frente deles. As linhas do histórico ficam para a próxima vez.
+            semRegistro = erro;
+        }
         armazenamento.salvar(economia.exportar());
+        if (semRegistro != null) {
+            throw semRegistro;
+        }
         gravado = agora;
     }
 

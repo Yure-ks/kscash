@@ -269,6 +269,14 @@ public class CedulasTest {
     }
 
     @Test
+    public void migrarAContaNaoZeraOLimiteDoDia() {
+        economia.ajustar(ana, 1_000_000, "dono", "x");
+        assertTrue(economia.sacar(pedido(), ana, 500_000).resposta().sucesso());
+        assertTrue(economia.migrar(ana, bia, "dono").sucesso());
+        assertEquals(0, economia.disponivelParaSaque(bia));
+    }
+
+    @Test
     public void quintoEnvioEm30SegundosBloqueiaPor2Minutos() {
         long[] agora = {1_000_000};
         LimiteDeEnvios limite = new LimiteDeEnvios(() -> agora[0]);

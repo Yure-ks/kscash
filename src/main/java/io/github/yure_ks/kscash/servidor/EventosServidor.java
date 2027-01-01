@@ -33,7 +33,7 @@ public final class EventosServidor {
     @SubscribeEvent
     public void aoGravarMundo(LevelEvent.Save evento) {
         if (evento.getLevel() instanceof ServerLevel nivel && nivel.dimension() == Level.OVERWORLD) {
-            ServicoEconomia.atual().ifPresent(ServicoEconomia::salvar);
+            ServicoEconomia.atual().ifPresent(ServicoEconomia::gravarComOMundo);
             ServicoTelefone.atual().ifPresent(ServicoTelefone::salvar);
         }
     }
@@ -55,7 +55,7 @@ public final class EventosServidor {
 
     @SubscribeEvent
     public void aoSair(PlayerEvent.PlayerLoggedOutEvent evento) {
-        ServicoEconomia.atual().ifPresent(ServicoEconomia::salvar);
+        ServicoEconomia.atual().ifPresent(ServicoEconomia::salvarComInventarios);
         ServicoTelefone.atual().ifPresent(telefone -> {
             telefone.salvar();
             telefone.jogadorSaiu(evento.getEntity().getUUID());

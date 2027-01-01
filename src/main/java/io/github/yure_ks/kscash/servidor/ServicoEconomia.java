@@ -30,6 +30,8 @@ public final class ServicoEconomia {
     private final Path pasta;
     private final Armazenamento armazenamento;
     private final Persistencia persistencia;
+    /** Notas entraram ou saíram de um inventário desde a última gravação do mundo. */
+    private boolean notasPendentes;
 
     private ServicoEconomia(MinecraftServer servidor) {
         this.servidor = servidor;
@@ -96,6 +98,34 @@ public final class ServicoEconomia {
     void registrar(ServerPlayer jogador) {
         economia().registrarJogador(IdConta.jogador(jogador.getUUID()),
                 jogador.getGameProfile().getName());
+    }
+
+    public boolean temNotasPendentes() {
+        return notasPendentes;
+    }
+
+    void notasMudaram() {
+        notasPendentes = true;
+    }
+
+    /**
+     * Grava fora da gravação do mundo (alguém saiu, conta migrada). Se o saldo fosse
+     * gravado sem o inventário de quem sacou, uma queda do servidor faria o dinheiro
+     * sumir; por isso, se notas se mexeram, o mundo inteiro é gravado junto.
+     */
+    public boolean salvarComInventarios() {
+        if (notasPendentes) {
+            // O mesmo que a gravação automática: jogadores primeiro, depois o mundo.
+            servidor.saveEverything(true, false, false);
+        }
+        return salvar();
+    }
+
+    /** Na gravação do mundo, que grava os inventários antes. */
+    void gravarComOMundo() {
+        if (salvar()) {
+            notasPendentes = false;
+        }
     }
 
     /** Devolve false se a gravação falhou; o servidor continua e tenta de novo depois. */

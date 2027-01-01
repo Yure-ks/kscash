@@ -12,6 +12,7 @@ import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /** "Você vai sacar ...": mostra as notas que vão sair antes de pedir a senha. */
@@ -88,9 +89,11 @@ final class CaixaConfirmarSaque extends PaginaDoTelefone {
     }
 
     private void pedirSenha(Telefone telefone) {
+        int total = Arrays.stream(notas).sum();
         telefone.abrir(new BancoSenha("sacar:" + valor, "kscash.caixa.sacando",
                 Component.translatable("kscash.caixa.sacar_valor", TextosDoBanco.dinheiro(valor)),
-                Component.literal(TextosDoBanco.notas(notas)),
+                Component.translatable(total == 1
+                        ? "kscash.caixa.em_uma_nota" : "kscash.caixa.em_notas", total),
                 (pedido, senha) -> PedidoDoBanco.sacar(pedido, valor, senha),
                 (tela, resultado) -> {
                     List<Component> linhas = new ArrayList<>();

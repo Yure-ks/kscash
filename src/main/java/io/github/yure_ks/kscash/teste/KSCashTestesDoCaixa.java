@@ -154,6 +154,10 @@ public final class KSCashTestesDoCaixa {
         caixa.sacar(jogador, saque, 6_000, "1234");
         exigir(ajudante, notas(jogador, 20) == 3, "O mesmo saque entregou notas duas vezes");
         conferirSaldo(ajudante, servico.economia(), nome, 4_000);
+        // Gravar fora da hora, depois de um saque, grava o mundo junto.
+        exigir(ajudante, servico.temNotasPendentes(), "O saque não marcou o inventário");
+        exigir(ajudante, servico.salvarComInventarios() && !servico.temNotasPendentes(),
+                "O mundo não foi gravado junto com o saldo");
 
         // Uma cópia das notas não vale dinheiro a mais.
         ItemStack original = primeiraNota(jogador);

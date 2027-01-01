@@ -30,6 +30,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 public class PersistenciaTest {
@@ -143,6 +144,26 @@ public class PersistenciaTest {
             List<String> linhas = Files.readAllLines(meses.findFirst().orElseThrow());
             assertEquals(4, linhas.size());
             assertTrue(linhas.get(0).contains("SALDO_INICIAL"));
+        }
+    }
+
+    @Test
+    public void historicoComProblemaNaoImpedeDeGravarOsSaldos() throws IOException {
+        Persistencia p = comDados();
+        Path historico = pasta().resolve("historico");
+        Path guardado = pasta().resolve("historico-guardado");
+        // Um arquivo no lugar da pasta faz o registro do histórico falhar.
+        Files.move(historico, guardado);
+        Files.writeString(historico, "x");
+        p.economia().ajustar(ana, 100, "dono", "x");
+        assertThrows(IOException.class, p::salvar);
+        assertEquals(10_100, saldo(abrir(pasta()), ana));
+        // Resolvido o problema, a linha que faltava é registrada.
+        Files.delete(historico);
+        Files.move(guardado, historico);
+        p.salvar();
+        try (Stream<Path> meses = Files.list(historico)) {
+            assertEquals(3, Files.readAllLines(meses.findFirst().orElseThrow()).size());
         }
     }
 

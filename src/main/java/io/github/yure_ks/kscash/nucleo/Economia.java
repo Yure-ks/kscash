@@ -193,6 +193,11 @@ public final class Economia {
             velho.substituidaPor = nova;
             novo.saldoInicial = velho.saldoInicial;
             velho.saldoInicial = 0;
+            // O que já foi sacado hoje continua contando no limite da conta nova.
+            Long sacadoHoje = sacado.remove(new SaqueDeHoje(relogio.dia(), antiga));
+            if (sacadoHoje != null) {
+                sacado.merge(new SaqueDeHoje(relogio.dia(), nova), sacadoHoje, Math::addExact);
+            }
             for (Guardada guardada : cobrancas.values()) {
                 if (guardada.situacao == SituacaoCobranca.PENDENTE
                         && (antiga.equals(guardada.cobranca.pagador())
