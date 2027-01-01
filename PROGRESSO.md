@@ -10,7 +10,7 @@ Cada etapa só começa depois que a anterior for validada.
 | 4. Persistência e contas | Gravação, cópias e comandos de saldo | Validada |
 | 5. Telefone e apps | Tela inicial, senha e notificações | Validada |
 | 6. KSbank | Saldo, transferências e extrato | Validada |
-| 7. Cédulas e caixa | Notas, séries e bloco | Aguardando você |
+| 7. Cédulas e caixa | Notas, séries e bloco | Validada |
 | 8. Bolsa e inflação | Mercado, carteira, gráficos e índice | Pendente |
 | 9. KSMS | Mensagens | Pendente |
 | 10. Documentação da API | Guia e mod de exemplo | Pendente |
@@ -223,9 +223,12 @@ Cada etapa só começa depois que a anterior for validada.
   - Uma falha no histórico impedia de gravar os saldos.
   - Migrar a conta zerava o limite de saque do dia.
 
+**Validado no jogo (01/01/2027)**
+
+- Resultado do teste: "100% correto".
+
 **Ainda não testado**
 
-- Validação no jogo.
 - Duas pessoas ao mesmo tempo em um servidor.
 - Uma queda de verdade do servidor.
 
