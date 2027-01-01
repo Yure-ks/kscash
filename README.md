@@ -37,11 +37,17 @@ Para fabricar outro telefone, na bancada de trabalho:
 
 Só o administrador instala caixas: pegue na aba **KScash** do modo criativo, ou use `/give <jogador> kscash:caixa_eletronico`. Ele ocupa dois blocos de altura.
 
-Abra com o botão direito e digite a senha do banco. Quem ainda não tem senha cria ali mesmo. No caixa dá para sacar, depositar, ver o extrato, transferir e trocar a senha.
+Abra com o botão direito e digite a senha do banco. Quem ainda não tem senha cria ali mesmo. No caixa dá para sacar, depositar, ver o extrato, transferir, trocar a senha e pedir a 2ª via do cartão.
+
+No primeiro uso, depois da senha, o jogador recebe o **cartão KS**. Com o botão direito, o cartão mostra a cabeça do dono, o nickname e um número fictício. A partir daí, o caixa só abre com o cartão ou o Ks phone na mão, e só os do próprio dono. A senha continua sendo pedida. Perdeu o cartão? Use o Ks phone no caixa e peça a 2ª via, que é grátis e cancela o cartão anterior.
 
 - O saque entrega notas de K$ 1, 20, 50 e 100 e vai até K$ 5.000 por dia de Minecraft.
 - Só vale a nota que saiu de um saque. Cópias e notas criadas por comando são recusadas.
 - Depois de 5 envios em 30 segundos, novos envios esperam 2 minutos.
+
+## De onde vem o dinheiro
+
+Contas novas começam com K$ 0. Por enquanto, o dinheiro entra pelo comando `/kscash adicionar`; no futuro, também por outros mods.
 
 ## Comandos de administrador
 

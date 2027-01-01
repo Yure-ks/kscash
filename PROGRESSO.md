@@ -10,7 +10,7 @@ Cada etapa só começa depois que a anterior for validada.
 | 4. Persistência e contas | Gravação, cópias e comandos de saldo | Validada |
 | 5. Telefone e apps | Tela inicial, senha e notificações | Validada |
 | 6. KSbank | Saldo, transferências e extrato | Validada |
-| 7. Cédulas e caixa | Notas, séries e bloco | Validada |
+| 7. Cédulas e caixa | Notas, séries e bloco | Validada (ajuste 0.7.1 aguardando você) |
 | 8. Bolsa e inflação | Mercado, carteira, gráficos e índice | Pendente |
 | 9. KSMS | Mensagens | Pendente |
 | 10. Documentação da API | Guia e mod de exemplo | Pendente |
@@ -240,3 +240,39 @@ Cada etapa só começa depois que a anterior for validada.
 - O limite de saque ainda não é configurável.
 - O bloqueio de envios é esquecido se o servidor ou o mundo for reiniciado. Pagar cobranças não conta como envio.
 - Nota destruída (lava, por exemplo) é dinheiro perdido.
+
+## Ajuste 0.7.1 — cartão do caixa e fim do saldo inicial
+
+Pedido em 01/01/2027, depois da validação da Etapa 7.
+
+**Decisões**
+
+- Contas novas começam com K$ 0. Quem já tinha saldo continua com ele.
+- Dinheiro entra, por enquanto, só por comando de administrador (e, no futuro, por outros mods).
+- No primeiro uso do caixa, o jogador recebe um cartão. O cartão é de acesso: não tem crédito, fatura nem limite.
+- O caixa continua pedindo a senha. O cartão ou o Ks phone precisa estar na mão, e só serve para o dono.
+
+**Implementado**
+
+- Item Cartão KS, com tela que mostra a cabeça, o nickname e o número fictício.
+- Cartão entregue depois da senha no primeiro uso; sem espaço no inventário, fica para a vez seguinte.
+- 2ª via grátis no caixa, com senha; o cartão anterior é cancelado.
+- Números válidos gravados em `cartoes.json`, na pasta do KScash no mundo. A migração de conta cancela o cartão do nome antigo.
+- O valor dado a contas novas continua existindo nas regras, com o padrão em zero; a configuração dele ainda não foi feita.
+
+**Testado (compilação automática no GitHub, 01/01/2027)**
+
+- 83 testes do núcleo e 14 testes dentro de um servidor.
+- Fotos das telas novas.
+
+**Ainda não testado**
+
+- Validação no jogo.
+- A cabeça com a aparência de um jogador de verdade (as fotos usam a aparência padrão).
+
+**Limites**
+
+- Se o servidor cair logo depois de entregar um cartão, ele pode sumir do inventário; use o Ks phone e peça a 2ª via.
+- Se o arquivo `cartoes.json` for danificado, os cartões são cancelados e entregues de novo no próximo uso do caixa. A senha continua protegendo a conta.
+- Sem administrador ou outros mods, ninguém ganha dinheiro. Isso afeta a bolsa (Etapa 8), que precisa de saldo para comprar ações.
+
