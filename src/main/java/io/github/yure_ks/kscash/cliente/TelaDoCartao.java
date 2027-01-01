@@ -16,8 +16,8 @@ import java.util.UUID;
 
 /** O cartão aberto na tela: a cabeça do dono, o nickname e o número fictício. */
 public final class TelaDoCartao extends Screen {
-    private static final int LARGURA = 200;
-    private static final int ALTURA = 124;
+    private static final int LARGURA = 186;
+    private static final int ALTURA = 118;
 
     private final UUID dono;
     private final String nome;

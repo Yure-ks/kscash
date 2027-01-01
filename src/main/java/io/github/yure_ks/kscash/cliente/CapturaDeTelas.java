@@ -290,7 +290,7 @@ public final class CapturaDeTelas {
                     new ItemStack(KSCashItens.CARTAO_KS.get()));
             for (int i = 0; i < itens.size(); i++) {
                 g.pose().pushPose();
-                g.pose().translate(width / 2.0F - 100 + i * 34, height / 2.0F - 105, 0);
+                g.pose().translate(width / 2.0F - 90 + i * 30, height / 2.0F - 105, 0);
                 g.pose().scale(2, 2, 1);
                 g.renderItem(itens.get(i), 0, 0);
                 g.pose().popPose();
