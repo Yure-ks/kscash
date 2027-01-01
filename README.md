@@ -33,6 +33,16 @@ Para fabricar outro telefone, na bancada de trabalho:
 | Ferro | Vidro | Ferro |
 | Ferro | Redstone | Ferro |
 
+## Usar o Caixa Eletrônico KS
+
+Só o administrador instala caixas: pegue na aba **KScash** do modo criativo, ou use `/give <jogador> kscash:caixa_eletronico`. Ele ocupa dois blocos de altura.
+
+Abra com o botão direito e digite a senha do banco. Quem ainda não tem senha cria ali mesmo. No caixa dá para sacar, depositar, ver o extrato, transferir e trocar a senha.
+
+- O saque entrega notas de K$ 1, 20, 50 e 100 e vai até K$ 5.000 por dia de Minecraft.
+- Só vale a nota que saiu de um saque. Cópias e notas criadas por comando são recusadas.
+- Depois de 5 envios em 30 segundos, novos envios esperam 2 minutos.
+
 ## Comandos de administrador
 
 Exigem operador no servidor ou "permitir comandos" no mundo de um jogador.

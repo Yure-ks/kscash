@@ -10,7 +10,7 @@ Cada etapa só começa depois que a anterior for validada.
 | 4. Persistência e contas | Gravação, cópias e comandos de saldo | Validada |
 | 5. Telefone e apps | Tela inicial, senha e notificações | Validada |
 | 6. KSbank | Saldo, transferências e extrato | Validada |
-| 7. Cédulas e caixa | Notas, séries e bloco | Pendente |
+| 7. Cédulas e caixa | Notas, séries e bloco | Aguardando você |
 | 8. Bolsa e inflação | Mercado, carteira, gráficos e índice | Pendente |
 | 9. KSMS | Mensagens | Pendente |
 | 10. Documentação da API | Guia e mod de exemplo | Pendente |
@@ -191,4 +191,49 @@ Cada etapa só começa depois que a anterior for validada.
 
 - Se outra pessoa com o seu telefone errar a senha três vezes, você também não consegue enviar dinheiro por 10 minutos.
 - O jogo mostra os 200 movimentos mais recentes de cada conta.
-- Um jogo modificado, usando a própria senha, pode fazer muitas transferências de 1 centavo e aumentar o arquivo da economia. Um limite por minuto resolveria, mas é uma regra nova: aguarda decisão.
+- Um jogo modificado, usando a própria senha, podia fazer muitas transferências de 1 centavo e aumentar o arquivo da economia. Decidido em 30/12/2026: o limite de envios da Etapa 7.
+
+## Etapa 7
+
+**Implementado (versão 0.7.0)**
+
+- Caixa Eletrônico KS: bloco de 2 de altura, sem receita. Não quebra no modo sobrevivência, nem com explosões; o modo criativo quebra.
+- Notas de K$ 1, 20, 50 e 100. Cada saque cria uma série, registrada no banco.
+- No caixa: saldo, sacar, depositar (escolhendo as notas ou "Depositar tudo"), extrato, transferir e trocar a senha.
+- Saque só de valores inteiros, com o menor número de notas, até K$ 5.000 por dia de Minecraft. Sem espaço no inventário, nada é debitado.
+- Depois de 5 envios em 30 segundos, novos envios (telefone ou caixa) esperam 2 minutos.
+- Notas copiadas, sem série ou inventadas não valem nada.
+- O arquivo da economia mudou de formato: a 0.7.0 lê o da 0.6.0, mas a 0.6.0 não abre o novo.
+
+**Decisões aprovadas em 30/12/2026**
+
+- Só o administrador instala caixas (aba do criativo ou `/give`).
+- Senha toda vez que o caixa é aberto, e de novo a cada saque ou envio. O depósito não pede de novo.
+- Depósito por botões na tela.
+- 5 envios em 30 segundos bloqueiam os envios por 2 minutos.
+
+**Testado (31/12/2026 e 01/01/2027, aqui e no GitHub)**
+
+- 79 testes do núcleo e da gravação (20 novos).
+- 13 testes dentro de um servidor (4 novos: o bloco, saque e depósito, envios demais, mensagens do caixa).
+- Fotos automáticas de 34 telas (12 novas, incluindo o bloco e as notas).
+- Revisão independente do código de dinheiro: não achou forma de um jogo modificado criar ou duplicar dinheiro pela rede. Achou quatro falhas, já corrigidas:
+  - Alguém saindo do servidor gravava os saldos sem os inventários; uma queda logo depois podia sumir com um saque. Agora, se notas se mexeram, o mundo é gravado junto.
+  - Um erro de outro mod no meio de um depósito sumia com as notas. Agora elas voltam.
+  - Uma falha no histórico impedia de gravar os saldos.
+  - Migrar a conta zerava o limite de saque do dia.
+
+**Ainda não testado**
+
+- Validação no jogo.
+- Duas pessoas ao mesmo tempo em um servidor.
+- Uma queda de verdade do servidor.
+
+**Limites**
+
+- Quem tem modo criativo ou `/give` e vê a série da nota de outra pessoa pode fabricar uma igual e depositar antes; a original deixa de valer. Não cria dinheiro.
+- Se o nome novo gastar os K$ 100 iniciais antes de uma migração de conta, eles não são recuperados (já era assim antes desta etapa).
+- Uma queda do servidor no meio de uma gravação, ou com `/save-off` ligado, ainda pode sumir com um saque ou depósito recente.
+- O limite de saque ainda não é configurável.
+- O bloqueio de envios é esquecido se o servidor ou o mundo for reiniciado. Pagar cobranças não conta como envio.
+- Nota destruída (lava, por exemplo) é dinheiro perdido.
