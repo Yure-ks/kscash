@@ -17,7 +17,7 @@ import java.util.function.Supplier;
 
 /** A conversa entre o telefone (cliente) e o servidor. */
 public final class RedeKSCash {
-    private static final String VERSAO = "3";
+    private static final String VERSAO = "4";
     public static final SimpleChannel CANAL = NetworkRegistry.newSimpleChannel(
             ResourceLocation.fromNamespaceAndPath(KSCash.MOD_ID, "telefone"),
             () -> VERSAO, VERSAO::equals, VERSAO::equals);

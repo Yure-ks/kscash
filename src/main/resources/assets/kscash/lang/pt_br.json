@@ -195,5 +195,22 @@
   "kscash.mov.saque": "Saque",
   "kscash.mov.deposito": "Depósito",
   "kscash.caixa.em_uma_nota": "Em 1 nota",
-  "kscash.caixa.em_notas": "Em %s notas"
+  "kscash.caixa.em_notas": "Em %s notas",
+  "item.kscash.cartao_ks": "Cartão KS",
+  "kscash.cartao.de": "Cartão de %s",
+  "kscash.cartao.sem_dono": "Cartão sem dono: não abre nada",
+  "kscash.cartao.fechar": "Esc para fechar",
+  "kscash.cartao.entregue": "Você recebeu seu cartão KS. No caixa, segure o cartão ou o Ks phone.",
+  "kscash.cartao.sem_espaco": "Libere um espaço no inventário para receber seu cartão KS.",
+  "kscash.caixa.segunda_via": "2ª via do cartão",
+  "kscash.caixa.segunda_via_aviso": "Pedir um cartão novo? O cartão anterior deixa de funcionar.",
+  "kscash.caixa.segunda_via_preco": "A 2ª via é grátis.",
+  "kscash.caixa.cartao_novo": "Cartão novo",
+  "kscash.caixa.pedindo_cartao": "Pedindo...",
+  "kscash.caixa.segunda_via_feita": "Cartão novo entregue",
+  "kscash.caixa.segunda_via_pegue": "Ele está no seu inventário.",
+  "kscash.caixa.erro.sem_cartao": "Segure seu cartão KS ou seu Ks phone para usar o caixa.",
+  "kscash.caixa.erro.de_outro": "Esse cartão ou telefone é de outra pessoa.",
+  "kscash.caixa.erro.cartao_cancelado": "Cartão cancelado. Use o cartão novo ou o Ks phone.",
+  "kscash.caixa.erro.cartao_sem_espaco": "Inventário cheio. Libere um espaço para o cartão."
 }

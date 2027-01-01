@@ -65,7 +65,7 @@ public final class ServicoTelefone {
         this.economia = economia.economia();
         this.arquivo = new ArquivoDoTelefone(economia.pasta());
         this.banco = new ServicoBanco(servidor, this.economia, this);
-        this.caixa = new ServicoCaixa(servidor, this.economia, this);
+        this.caixa = new ServicoCaixa(servidor, this.economia, this, arquivo);
     }
 
     public static Optional<ServicoTelefone> atual() {
@@ -107,6 +107,7 @@ public final class ServicoTelefone {
             LOG.warn("Avisos do KScash com problema", erro);
         }
         avisosGravados = avisos.modificacoes();
+        caixa.carregar();
     }
 
     public void salvar() {
@@ -471,6 +472,7 @@ public final class ServicoTelefone {
         });
         caixa.revogar(antiga, null);
         caixa.revogar(nova, null);
+        caixa.cancelarCartao(antiga);
         salvarSenhas();
         salvar();
     }

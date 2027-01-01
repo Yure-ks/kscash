@@ -50,9 +50,9 @@ public final class ServicoBanco {
 
     public void atender(ServerPlayer jogador, PedidoDoBanco p) {
         boolean noCaixa = p.noCaixa();
-        // Notas só no caixa; cobranças só no telefone.
+        // Notas e cartão só no caixa; cobranças só no telefone.
         boolean doLugarErrado = switch (p.acao()) {
-            case SACAR, DEPOSITAR -> !noCaixa;
+            case SACAR, DEPOSITAR, SEGUNDA_VIA -> !noCaixa;
             case PAGAR, RECUSAR -> noCaixa;
             default -> false;
         };
@@ -62,7 +62,8 @@ public final class ServicoBanco {
         boolean usaSenha = p.acao() == PedidoDoBanco.Acao.TRANSFERIR
                 || p.acao() == PedidoDoBanco.Acao.PAGAR
                 || p.acao() == PedidoDoBanco.Acao.TROCAR_SENHA
-                || p.acao() == PedidoDoBanco.Acao.SACAR;
+                || p.acao() == PedidoDoBanco.Acao.SACAR
+                || p.acao() == PedidoDoBanco.Acao.SEGUNDA_VIA;
         if (usaSenha && !telefone.permitirTentativa(jogador.getUUID())) {
             RedeKSCash.enviar(jogador, falha(p.pedido(), "kscash.senha.erro.aguarde"));
             return;
@@ -94,6 +95,8 @@ public final class ServicoBanco {
                     telefone.caixa().sacar(jogador, p.pedido(), p.valor(), p.senha()));
             case DEPOSITAR -> responder(jogador, noCaixa, p.pedido(),
                     telefone.caixa().depositar(jogador, p.pedido(), p.notas()));
+            case SEGUNDA_VIA -> responder(jogador, noCaixa, p.pedido(),
+                    telefone.caixa().segundaVia(jogador, p.pedido(), p.senha()));
         }
     }
 

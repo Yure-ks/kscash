@@ -156,6 +156,11 @@ public final class CapturaDeTelas {
                     "kscash.banco.erro.muitos_envios", "1:59")));
             case 33 -> caixa(jogo, new BancoExtrato());
             case 34 -> jogo.setScreen(new Vitrine());
+            case 35 -> jogo.setScreen(new TelaDoCartao(new UUID(0, 1), "Jogador_Exemplo",
+                    "9057384012765091"));
+            case 36 -> segundaVia(jogo);
+            case 37 -> caixa(jogo, BancoRecibo.sucesso("kscash.caixa.segunda_via_feita", null,
+                    List.of(Component.translatable("kscash.caixa.segunda_via_pegue"))));
             default -> jogo.stop();
         }
     }
@@ -237,6 +242,24 @@ public final class CapturaDeTelas {
                 && b.senha().equals("1234")), "Pedido de saque errado: " + pedidos);
     }
 
+    /** O botão do menu leva à 2ª via, e a senha manda o pedido certo. */
+    private static void segundaVia(Minecraft jogo) {
+        List<Object> pedidos = new ArrayList<>();
+        TelaDoCaixa tela = caixa(jogo, null, pedidos::add);
+        // O sexto botão do menu.
+        tela.mouseClicked(tela.esquerda() + tela.largura() / 2.0, tela.topo() + 42 + 5 * 22 + 8,
+                0);
+        exigir(tela.pagina() instanceof CaixaSegundaVia, "O botão da 2ª via não abriu");
+        tela.keyPressed(GLFW.GLFW_KEY_ENTER, 0, 0);
+        digitar(tela, "1234");
+        tela.keyPressed(GLFW.GLFW_KEY_ENTER, 0, 0);
+        exigir(pedidos.stream().anyMatch(p -> p instanceof PedidoDoBanco b
+                && b.acao() == PedidoDoBanco.Acao.SEGUNDA_VIA && b.noCaixa()
+                && b.senha().equals("1234")), "Pedido de 2ª via errado: " + pedidos);
+        // Foto da confirmação, antes da senha.
+        caixa(jogo, new CaixaSegundaVia());
+    }
+
     /** O depósito com algumas notas escolhidas. */
     private static void deposito(Minecraft jogo) {
         TelaDoCaixa tela = caixa(jogo, new CaixaDeposito());
@@ -263,10 +286,11 @@ public final class CapturaDeTelas {
             g.fill(0, 0, width, height, 0xFF8B8B8B);
             List<ItemStack> itens = List.of(new ItemStack(KSCashItens.CAIXA_ELETRONICO.get()),
                     new ItemStack(KSCashItens.nota(1)), new ItemStack(KSCashItens.nota(20)),
-                    new ItemStack(KSCashItens.nota(50)), new ItemStack(KSCashItens.nota(100)));
+                    new ItemStack(KSCashItens.nota(50)), new ItemStack(KSCashItens.nota(100)),
+                    new ItemStack(KSCashItens.CARTAO_KS.get()));
             for (int i = 0; i < itens.size(); i++) {
                 g.pose().pushPose();
-                g.pose().translate(width / 2.0F - 85 + i * 34, height / 2.0F - 105, 0);
+                g.pose().translate(width / 2.0F - 100 + i * 34, height / 2.0F - 105, 0);
                 g.pose().scale(2, 2, 1);
                 g.renderItem(itens.get(i), 0, 0);
                 g.pose().popPose();

@@ -20,6 +20,10 @@ public final class KSCashItens {
             () -> new DoubleHighBlockItem(KSCashBlocos.CAIXA_ELETRONICO.get(),
                     new Item.Properties()));
 
+    // Fora da aba do criativo: o cartão só vem do caixa, já com dono.
+    public static final RegistryObject<Item> CARTAO_KS = ITENS.register("cartao_ks",
+            () -> new CartaoKSItem(new Item.Properties().stacksTo(1)));
+
     // As notas ficam fora da aba do criativo: sem série, não valem nada.
     private static final RegistryObject<Item> NOTA_1 = notaDe(1);
     private static final RegistryObject<Item> NOTA_20 = notaDe(20);

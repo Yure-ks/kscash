@@ -4,9 +4,11 @@ import io.github.yure_ks.kscash.KSCash;
 import io.github.yure_ks.kscash.api.IdConta;
 import io.github.yure_ks.kscash.api.TipoMovimento;
 import io.github.yure_ks.kscash.conteudo.CaixaEletronicoBlock;
+import io.github.yure_ks.kscash.conteudo.CartaoKSItem;
 import io.github.yure_ks.kscash.conteudo.KSCashBlocos;
 import io.github.yure_ks.kscash.conteudo.KSCashItens;
 import io.github.yure_ks.kscash.conteudo.NotaItem;
+import io.github.yure_ks.kscash.conteudo.TelefoneKSItem;
 import io.github.yure_ks.kscash.nucleo.Cedulas;
 import io.github.yure_ks.kscash.rede.ContaDoBanco;
 import io.github.yure_ks.kscash.rede.EstadoDoTelefone;
@@ -14,6 +16,7 @@ import io.github.yure_ks.kscash.rede.PedidoDoBanco;
 import io.github.yure_ks.kscash.rede.PedidoDoCaixa;
 import io.github.yure_ks.kscash.rede.RespostaDoCaixa;
 import io.github.yure_ks.kscash.rede.ResultadoDoBanco;
+import io.github.yure_ks.kscash.servidor.ArquivoDoTelefone;
 import io.github.yure_ks.kscash.servidor.ServicoBanco;
 import io.github.yure_ks.kscash.servidor.ServicoCaixa;
 import io.github.yure_ks.kscash.servidor.ServicoEconomia;
@@ -40,6 +43,7 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -50,6 +54,7 @@ import static io.github.yure_ks.kscash.teste.KSCashTestes.conferirSaldo;
 import static io.github.yure_ks.kscash.teste.KSCashTestes.exigir;
 import static io.github.yure_ks.kscash.teste.KSCashTestes.jogadorComSenha;
 import static io.github.yure_ks.kscash.teste.KSCashTestes.jogadorFalso;
+import static io.github.yure_ks.kscash.teste.KSCashTestes.jogadorSemDinheiro;
 import static io.github.yure_ks.kscash.teste.KSCashTestes.rodar;
 
 /** O Caixa Eletrônico KS e as notas, dentro de um servidor Minecraft. */
@@ -215,6 +220,9 @@ public final class KSCashTestesDoCaixa {
                 "kscash.resultado.limite_excedido");
         exigir(ajudante, servico.economia().conferir(), "As contas não fecham");
 
+        // O cartão saiu com o inventário limpo; o telefone também serve.
+        jogador.setItemInHand(InteractionHand.MAIN_HAND, telefoneDe(jogador));
+
         // Longe do caixa, ou sem o caixa, o servidor não atende.
         jogador.setPos(posicao.getX() + 20, posicao.getY(), posicao.getZ());
         exigir(ajudante, caixa.depositar(jogador, UUID.randomUUID(), tudo()).isEmpty(),
@@ -278,6 +286,139 @@ public final class KSCashTestesDoCaixa {
         ajudante.succeed();
     }
 
+    /** Conta nova sem dinheiro, cartão no primeiro uso, e o que abre o caixa depois. */
+    @GameTest(template = "vazio")
+    public static void cartaoNoCaixa(GameTestHelper ajudante) {
+        ServicoEconomia servico = ServicoEconomia.atual().orElse(null);
+        ServicoTelefone telefone = ServicoTelefone.atual().orElse(null);
+        if (servico == null || telefone == null) {
+            ajudante.fail("O caixa não iniciou junto com o servidor");
+            return;
+        }
+        ServicoCaixa caixa = telefone.caixa();
+        ServerPlayer ana = jogadorSemDinheiro(ajudante, servico, "V_");
+        ServerPlayer bia = jogadorSemDinheiro(ajudante, servico, "W_");
+        BlockPos posicao = instalar(ajudante, ana);
+        bia.setPos(ana.getX(), ana.getY(), ana.getZ());
+        conferirSaldo(ajudante, servico.economia(), ana.getGameProfile().getName(), 0);
+
+        // Primeiro uso: sem nada na mão, e o cartão vem depois da senha.
+        exigir(ajudante, caixa.abrir(ana, posicao).isPresent(), "Não abriu no primeiro uso");
+        exigir(ajudante, cartoes(ana).isEmpty(), "Cartão antes da senha");
+        caixa.criarSenha(ana, "1234");
+        exigir(ajudante, cartoes(ana).size() == 1, "Cartões: " + cartoes(ana).size());
+        ItemStack cartao = cartoes(ana).get(0).copy();
+        String numero = CartaoKSItem.numero(cartao);
+        exigir(ajudante, numero.matches("9057[0-9]{12}")
+                && CartaoKSItem.dono(cartao).filter(ana.getUUID()::equals).isPresent()
+                && CartaoKSItem.nomeDoDono(cartao).equals(ana.getGameProfile().getName()),
+                "Cartão errado: " + cartao.getTag());
+        try {
+            exigir(ajudante, numero.equals(new ArquivoDoTelefone(servico.pasta())
+                    .carregarCartoes().get(ana.getUUID())), "O cartão não foi gravado");
+        } catch (IOException erro) {
+            ajudante.fail("Não leu os cartões gravados: " + erro);
+        }
+        caixa.abrir(ana, posicao);
+        caixa.entrar(ana, "1234");
+        exigir(ajudante, cartoes(ana).size() == 1, "Ganhou um segundo cartão sozinho");
+
+        // Depois do cartão, mãos vazias não abrem.
+        ana.getInventory().clearContent();
+        exigir(ajudante, caixa.abrir(ana, posicao).isEmpty(), "Abriu sem cartão nem telefone");
+        exigir(ajudante, caixa.entrar(ana, "1234").isEmpty(), "Entrou sem cartão nem telefone");
+        ana.setItemInHand(InteractionHand.MAIN_HAND, cartao.copy());
+        exigir(ajudante, caixa.abrir(ana, posicao).isPresent(), "Não abriu com o cartão");
+        ana.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        ana.setItemInHand(InteractionHand.OFF_HAND, cartao.copy());
+        exigir(ajudante, caixa.abrir(ana, posicao).isPresent(), "Não abriu com a outra mão");
+        ana.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
+        ana.setItemInHand(InteractionHand.MAIN_HAND,
+                new ItemStack(KSCashItens.TELEFONE_KS.get()));
+        exigir(ajudante, caixa.abrir(ana, posicao).isPresent()
+                && TelefoneKSItem.dono(ana.getMainHandItem()).filter(ana.getUUID()::equals)
+                .isPresent(), "Não abriu com o telefone");
+        ItemStack telefoneDaAna = ana.getMainHandItem().copy();
+
+        // De outra pessoa não serve, nem para quem ainda não tem cartão.
+        for (ItemStack deOutro : List.of(cartao, telefoneDaAna)) {
+            bia.setItemInHand(InteractionHand.MAIN_HAND, deOutro.copy());
+            exigir(ajudante, caixa.abrir(bia, posicao).isEmpty(),
+                    "Abriu com o que é de outra pessoa: " + deOutro);
+        }
+        bia.getInventory().clearContent();
+        exigir(ajudante, caixa.abrir(bia, posicao).isPresent(), "Não abriu para a segunda conta");
+        caixa.criarSenha(bia, "5678");
+        bia.getInventory().clearContent();
+        bia.setItemInHand(InteractionHand.MAIN_HAND, cartao.copy());
+        exigir(ajudante, caixa.abrir(bia, posicao).isEmpty(), "O cartão da Ana abriu para a Bia");
+
+        // Cartão fabricado, com o dono certo e outro número.
+        ana.setItemInHand(InteractionHand.MAIN_HAND, CartaoKSItem.criar(ana.getUUID(),
+                ana.getGameProfile().getName(), "9057000000000000"));
+        exigir(ajudante, caixa.abrir(ana, posicao).isEmpty(), "Abriu com cartão inventado");
+        ana.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(KSCashItens.CARTAO_KS.get()));
+        exigir(ajudante, caixa.abrir(ana, posicao).isEmpty(), "Abriu com cartão sem dono");
+
+        // 2ª via: pede a senha, e o cartão anterior deixa de valer.
+        exigir(ajudante, caixa.segundaVia(ana, UUID.randomUUID(), "1234").isEmpty(),
+                "2ª via sem entrar na conta");
+        ana.getInventory().clearContent();
+        ana.setItemInHand(InteractionHand.MAIN_HAND, cartao.copy());
+        caixa.abrir(ana, posicao);
+        caixa.entrar(ana, "1234");
+        conferirErro(ajudante, caixa.segundaVia(ana, UUID.randomUUID(), "0000"),
+                "kscash.senha.erro.errada");
+        exigir(ajudante, cartoes(ana).size() == 1, "Senha errada deu cartão");
+        for (int i = 1; i < ana.getInventory().items.size(); i++) {
+            ana.getInventory().items.set(i, new ItemStack(Items.COBBLESTONE, 64));
+        }
+        conferirErro(ajudante, caixa.segundaVia(ana, UUID.randomUUID(), "1234"),
+                "kscash.caixa.erro.cartao_sem_espaco");
+        exigir(ajudante, caixa.abrir(ana, posicao).isPresent(),
+                "Sem espaço, o cartão antigo deveria continuar valendo");
+        caixa.entrar(ana, "1234");
+        ana.getInventory().items.set(1, ItemStack.EMPTY);
+        exigir(ajudante, caixa.segundaVia(ana, UUID.randomUUID(), "1234").orElseThrow().ok(),
+                "Não deu a 2ª via");
+        ItemStack novo = cartoes(ana).stream()
+                .filter(item -> !CartaoKSItem.numero(item).equals(numero))
+                .findFirst().orElse(ItemStack.EMPTY).copy();
+        exigir(ajudante, !novo.isEmpty(), "A 2ª via veio com o mesmo número");
+        ana.getInventory().clearContent();
+        ana.setItemInHand(InteractionHand.MAIN_HAND, cartao.copy());
+        exigir(ajudante, caixa.abrir(ana, posicao).isEmpty(), "O cartão cancelado abriu");
+        ana.setItemInHand(InteractionHand.MAIN_HAND, novo);
+        exigir(ajudante, caixa.abrir(ana, posicao).isPresent(), "O cartão novo não abriu");
+
+        // Inventário cheio no primeiro uso: entra, e o cartão fica para a próxima vez.
+        ServerPlayer caio = jogadorSemDinheiro(ajudante, servico, "X_");
+        caio.setPos(ana.getX(), ana.getY(), ana.getZ());
+        for (int i = 0; i < caio.getInventory().items.size(); i++) {
+            caio.getInventory().items.set(i, new ItemStack(Items.COBBLESTONE, 64));
+        }
+        caixa.abrir(caio, posicao);
+        exigir(ajudante, caixa.criarSenha(caio, "1234").orElseThrow().acesso()
+                == EstadoDoTelefone.Acesso.LIBERADO && cartoes(caio).isEmpty(),
+                "Com o inventário cheio");
+        caio.getInventory().clearContent();
+        exigir(ajudante, caixa.abrir(caio, posicao).isPresent(),
+                "Sem cartão entregue, não pode exigir cartão");
+        caixa.entrar(caio, "1234");
+        exigir(ajudante, cartoes(caio).size() == 1, "O cartão não veio depois");
+
+        // Migração de conta: o cartão do nome antigo é cancelado.
+        rodar(ajudante, "kscash conta migrar " + ana.getGameProfile().getName() + " "
+                + bia.getGameProfile().getName() + " confirmar", 1);
+        try {
+            exigir(ajudante, !new ArquivoDoTelefone(servico.pasta()).carregarCartoes()
+                    .containsKey(ana.getUUID()), "O cartão antigo continuou gravado");
+        } catch (IOException erro) {
+            ajudante.fail("Não leu os cartões gravados: " + erro);
+        }
+        ajudante.succeed();
+    }
+
     @GameTest(template = "vazio")
     public static void mensagensDoCaixa(GameTestHelper ajudante) {
         EstadoDoTelefone estado = new EstadoDoTelefone(UUID.randomUUID(), "Jogador", true,
@@ -290,6 +431,7 @@ public final class KSCashTestesDoCaixa {
         PedidoDoBanco peloCaixa = PedidoDoBanco.atualizar().peloCaixa();
         ResultadoDoBanco resultado = new ResultadoDoBanco(UUID.randomUUID(), true, "", 0,
                 "1A2B3C4D", 48_000, 12_300, 4, 90);
+        PedidoDoBanco segundaVia = PedidoDoBanco.segundaVia(UUID.randomUUID(), "1234");
         FriendlyByteBuf dados = new FriendlyByteBuf(Unpooled.buffer());
         entrar.escrever(dados);
         abrir.escrever(dados);
@@ -297,6 +439,7 @@ public final class KSCashTestesDoCaixa {
         depositar.escrever(dados);
         peloCaixa.escrever(dados);
         resultado.escrever(dados);
+        segundaVia.escrever(dados);
         exigir(ajudante, PedidoDoCaixa.ler(dados).equals(entrar), "O pedido do caixa mudou");
         exigir(ajudante, RespostaDoCaixa.ler(dados).equals(abrir), "A resposta mudou");
         exigir(ajudante, PedidoDoBanco.ler(dados).equals(sacar), "O saque mudou no caminho");
@@ -304,6 +447,8 @@ public final class KSCashTestesDoCaixa {
         exigir(ajudante, PedidoDoBanco.ler(dados).equals(peloCaixa) && peloCaixa.noCaixa(),
                 "O pedido pelo caixa mudou");
         exigir(ajudante, ResultadoDoBanco.ler(dados).equals(resultado), "O resultado mudou");
+        exigir(ajudante, PedidoDoBanco.ler(dados).equals(segundaVia) && segundaVia.noCaixa(),
+                "O pedido de 2ª via mudou");
         exigir(ajudante, dados.readableBytes() == 0, "Sobraram bytes no pacote");
         dados.release();
         ajudante.succeed();
@@ -339,6 +484,18 @@ public final class KSCashTestesDoCaixa {
         return jogador.getInventory().items.stream()
                 .filter(item -> item.is(KSCashItens.nota(valor)))
                 .mapToInt(ItemStack::getCount).sum();
+    }
+
+    private static List<ItemStack> cartoes(ServerPlayer jogador) {
+        return jogador.getInventory().items.stream()
+                .filter(item -> item.getItem() instanceof CartaoKSItem).toList();
+    }
+
+    private static ItemStack telefoneDe(ServerPlayer jogador) {
+        ItemStack telefone = new ItemStack(KSCashItens.TELEFONE_KS.get());
+        TelefoneKSItem.definirDono(telefone, jogador.getUUID(),
+                jogador.getGameProfile().getName());
+        return telefone;
     }
 
     private static ItemStack primeiraNota(ServerPlayer jogador) {

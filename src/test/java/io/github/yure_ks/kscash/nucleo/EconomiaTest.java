@@ -67,7 +67,7 @@ public class EconomiaTest {
 
     @Before
     public void preparar() {
-        economia = new Economia(RegrasEconomia.padrao(), () -> tick, vigia);
+        economia = new Economia(RegrasEconomia.padrao().comSaldoInicial(10_000), () -> tick, vigia);
         economia.abrirConta(ana);
         economia.abrirConta(bia);
         vigia.depois.clear();
@@ -94,9 +94,20 @@ public class EconomiaTest {
     }
 
     @Test
+    public void contaNovaComecaSemDinheiro() {
+        Economia nova = new Economia(RegrasEconomia.padrao(), () -> 0, Vigia.NENHUM);
+        IdConta conta = IdConta.jogador(UUID.randomUUID());
+        assertTrue(nova.abrirConta(conta));
+        assertEquals(0, nova.saldo(conta).orElse(-1));
+        assertTrue(nova.historico(conta, 10).isEmpty());
+        assertEquals(0, nova.indicadoresDeHoje().emCirculacao());
+        assertTrue(nova.conferir());
+    }
+
+    @Test
     public void avisaUmaVezQuandoACobrancaEhCriada() {
         java.util.List<Cobranca> avisadas = new java.util.ArrayList<>();
-        Economia propria = new Economia(RegrasEconomia.padrao(), () -> 0, new Vigia() {
+        Economia propria = new Economia(RegrasEconomia.padrao().comSaldoInicial(10_000), () -> 0, new Vigia() {
             @Override
             public void cobrancaCriada(Cobranca cobranca) {
                 avisadas.add(cobranca);
@@ -440,7 +451,7 @@ public class EconomiaTest {
 
     @Test
     public void muitasOperacoesAoMesmoTempo() throws InterruptedException {
-        Economia paralela = new Economia(RegrasEconomia.padrao(), () -> 0, Vigia.NENHUM);
+        Economia paralela = new Economia(RegrasEconomia.padrao().comSaldoInicial(10_000), () -> 0, Vigia.NENHUM);
         List<IdConta> contas = new ArrayList<>();
         for (int i = 0; i < 4; i++) {
             contas.add(IdConta.jogador(new UUID(2, i)));

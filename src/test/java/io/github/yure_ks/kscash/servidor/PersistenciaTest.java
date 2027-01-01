@@ -42,7 +42,7 @@ public class PersistenciaTest {
     private final IdConta bia = IdConta.jogador(new UUID(1, 2));
 
     private Persistencia abrir(Path pasta) {
-        Economia economia = new Economia(RegrasEconomia.padrao(), () -> tick, Vigia.NENHUM);
+        Economia economia = new Economia(RegrasEconomia.padrao().comSaldoInicial(10_000), () -> tick, Vigia.NENHUM);
         Persistencia persistencia = new Persistencia(economia, new Armazenamento(pasta));
         persistencia.carregar();
         return persistencia;

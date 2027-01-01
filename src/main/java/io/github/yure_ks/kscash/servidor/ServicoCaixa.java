@@ -2,8 +2,12 @@ package io.github.yure_ks.kscash.servidor;
 
 import io.github.yure_ks.kscash.api.IdConta;
 import io.github.yure_ks.kscash.api.Pedido;
+import io.github.yure_ks.kscash.api.Resultado;
 import io.github.yure_ks.kscash.conteudo.CaixaEletronicoBlock;
+import io.github.yure_ks.kscash.conteudo.CartaoKSItem;
 import io.github.yure_ks.kscash.conteudo.NotaItem;
+import io.github.yure_ks.kscash.conteudo.TelefoneKSItem;
+import io.github.yure_ks.kscash.nucleo.Cartoes;
 import io.github.yure_ks.kscash.nucleo.Cedulas;
 import io.github.yure_ks.kscash.nucleo.Economia;
 import io.github.yure_ks.kscash.nucleo.Senhas;
@@ -12,12 +16,18 @@ import io.github.yure_ks.kscash.rede.PedidoDoCaixa;
 import io.github.yure_ks.kscash.rede.RedeKSCash;
 import io.github.yure_ks.kscash.rede.RespostaDoCaixa;
 import io.github.yure_ks.kscash.rede.ResultadoDoBanco;
+import com.mojang.logging.LogUtils;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import org.slf4j.Logger;
+
+import java.io.IOException;
+import java.security.SecureRandom;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -27,17 +37,21 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * O que o caixa eletrônico decide: quem está usando qual caixa, se entrou na conta, e a
- * troca entre saldo e notas. O caixa abre a conta de quem o usa, e pede a senha toda vez.
+ * O que o caixa eletrônico decide: quem está usando qual caixa, se entrou na conta, o
+ * cartão, e a troca entre saldo e notas. O caixa abre a conta de quem o usa, e pede a senha
+ * toda vez. Quem já recebeu o cartão precisa estar com ele, ou com o Ks phone, na mão.
  */
 public final class ServicoCaixa {
     /** A distância, em blocos, até onde o caixa responde. */
     private static final double ALCANCE = 8;
     private static final String MOD = "kscash";
+    private static final Logger LOG = LogUtils.getLogger();
 
     private final MinecraftServer servidor;
     private final Economia economia;
     private final ServicoTelefone telefone;
+    private final ArquivoDoTelefone arquivo;
+    private final Cartoes cartoes = new Cartoes(new SecureRandom());
     /** Jogador → o caixa que ele está usando. */
     private final Map<UUID, Sessao> sessoes = new HashMap<>();
 
@@ -48,10 +62,20 @@ public final class ServicoCaixa {
         }
     }
 
-    ServicoCaixa(MinecraftServer servidor, Economia economia, ServicoTelefone telefone) {
+    ServicoCaixa(MinecraftServer servidor, Economia economia, ServicoTelefone telefone,
+                 ArquivoDoTelefone arquivo) {
         this.servidor = servidor;
         this.economia = economia;
         this.telefone = telefone;
+        this.arquivo = arquivo;
+    }
+
+    void carregar() {
+        try {
+            cartoes.restaurar(arquivo.carregarCartoes());
+        } catch (IOException erro) {
+            LOG.warn("Cartões do KScash com problema", erro);
+        }
     }
 
     // ----- Entrar e sair -----
@@ -62,9 +86,18 @@ public final class ServicoCaixa {
                 new RespostaDoCaixa(RespostaDoCaixa.Tipo.ABRIR, estado)));
     }
 
-    /** Começa de novo, sem acesso: a senha é pedida a cada vez que o caixa é aberto. */
+    /**
+     * Começa de novo, sem acesso: a senha é pedida a cada vez que o caixa é aberto. Vazio, com
+     * o motivo na tela do jogador, se ele não apresentou o cartão ou o telefone.
+     */
     public Optional<EstadoDoTelefone> abrir(ServerPlayer jogador, BlockPos posicao) {
         UUID conta = economia.contaAtual(IdConta.jogador(jogador.getUUID())).uuid();
+        sessoes.remove(jogador.getUUID());
+        Optional<String> recusa = recusaNaEntrada(jogador, conta);
+        if (recusa.isPresent()) {
+            jogador.displayClientMessage(Component.translatable(recusa.get()), true);
+            return Optional.empty();
+        }
         sessoes.put(jogador.getUUID(), new Sessao(jogador.level().dimension(),
                 posicao.immutable(), conta, false));
         return sessaoValida(jogador).map(s -> telefone.estadoNoCaixa(s.conta(), false, ""));
@@ -92,6 +125,9 @@ public final class ServicoCaixa {
             Senhas.Resultado resultado = telefone.conferirSenha(jogador, sessao.conta(), senha);
             boolean entrou = resultado == Senhas.Resultado.OK;
             sessoes.put(jogador.getUUID(), sessao.com(entrou));
+            if (entrou) {
+                entregarPrimeiroCartao(jogador, sessao.conta());
+            }
             return telefone.estadoNoCaixa(sessao.conta(), entrou,
                     ServicoTelefone.chaveDoErro(resultado));
         });
@@ -107,9 +143,125 @@ public final class ServicoCaixa {
             Senhas.Resultado resultado = telefone.criarSenhaDoBanco(sessao.conta(), senha);
             boolean entrou = resultado == Senhas.Resultado.OK;
             sessoes.put(jogador.getUUID(), sessao.com(entrou));
+            if (entrou) {
+                entregarPrimeiroCartao(jogador, sessao.conta());
+            }
             return telefone.estadoNoCaixa(sessao.conta(), entrou,
                     ServicoTelefone.chaveDoErro(resultado));
         });
+    }
+
+    // ----- Cartão -----
+
+    /**
+     * O que falta para este jogador usar o caixa, como chave de tradução; vazio se pode.
+     * Vale o que está nas mãos. Cartão e telefone só servem para o próprio dono. Quem ainda
+     * não recebeu o cartão não precisa apresentar nada.
+     */
+    private Optional<String> recusaNaEntrada(ServerPlayer jogador, UUID conta) {
+        boolean deOutro = false;
+        boolean cancelado = false;
+        for (ItemStack item : List.of(jogador.getMainHandItem(), jogador.getOffhandItem())) {
+            if (item.getItem() instanceof CartaoKSItem) {
+                Optional<UUID> dono = CartaoKSItem.dono(item);
+                if (dono.isEmpty()) {
+                    continue;
+                }
+                if (!contaDe(dono.get()).equals(conta)) {
+                    deOutro = true;
+                } else if (cartoes.vale(conta, CartaoKSItem.numero(item))) {
+                    return Optional.empty();
+                } else {
+                    cancelado = true;
+                }
+            } else if (item.getItem() instanceof TelefoneKSItem) {
+                Optional<UUID> dono = TelefoneKSItem.dono(item);
+                // Como ao abrir o telefone: um sem dono fica com quem usar primeiro.
+                if (dono.isEmpty()) {
+                    TelefoneKSItem.definirDono(item, jogador.getUUID(),
+                            jogador.getGameProfile().getName());
+                    return Optional.empty();
+                }
+                if (contaDe(dono.get()).equals(conta)) {
+                    return Optional.empty();
+                }
+                deOutro = true;
+            }
+        }
+        if (deOutro) {
+            return Optional.of("kscash.caixa.erro.de_outro");
+        }
+        if (cartoes.numeroDe(conta).isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(cancelado
+                ? "kscash.caixa.erro.cartao_cancelado" : "kscash.caixa.erro.sem_cartao");
+    }
+
+    private UUID contaDe(UUID dono) {
+        return economia.contaAtual(IdConta.jogador(dono)).uuid();
+    }
+
+    /** No primeiro uso do caixa, depois da senha. Sem espaço, fica para a próxima vez. */
+    private void entregarPrimeiroCartao(ServerPlayer jogador, UUID conta) {
+        if (!conta.equals(jogador.getUUID()) || cartoes.numeroDe(conta).isPresent()) {
+            return;
+        }
+        if (jogador.getInventory().getFreeSlot() < 0) {
+            jogador.sendSystemMessage(Component.translatable("kscash.cartao.sem_espaco"));
+            return;
+        }
+        entregarCartao(jogador, conta);
+        jogador.sendSystemMessage(Component.translatable("kscash.cartao.entregue"));
+    }
+
+    /** Um cartão novo no inventário, que precisa ter um espaço livre; o anterior é cancelado. */
+    private void entregarCartao(ServerPlayer jogador, UUID conta) {
+        String numero = cartoes.emitir(conta);
+        jogador.getInventory().add(CartaoKSItem.criar(jogador.getUUID(),
+                jogador.getGameProfile().getName(), numero));
+        salvarCartoes();
+    }
+
+    /** Vazio se o jogador não entrou na conta. */
+    public Optional<ResultadoDoBanco> segundaVia(ServerPlayer jogador, UUID pedido,
+                                                 String senha) {
+        return contaLiberada(jogador).map(conta -> {
+            if (!conta.equals(jogador.getUUID())) {
+                return ResultadoDoBanco.falha(pedido,
+                        ServicoBanco.chave(Resultado.SEM_PERMISSAO));
+            }
+            Optional<ResultadoDoBanco> recusa = telefone.banco().semSenha(pedido, conta,
+                    telefone.conferirSenha(jogador, conta, senha));
+            if (recusa.isPresent()) {
+                return recusa.get();
+            }
+            if (jogador.getInventory().getFreeSlot() < 0) {
+                return ResultadoDoBanco.falha(pedido, "kscash.caixa.erro.cartao_sem_espaco");
+            }
+            entregarCartao(jogador, conta);
+            return ResultadoDoBanco.feito(pedido, "", agora(), 0, 0);
+        });
+    }
+
+    /** Na migração de conta: o cartão do nome antigo deixa de valer. */
+    void cancelarCartao(UUID conta) {
+        if (cartoes.cancelar(conta)) {
+            salvarCartoes();
+        }
+    }
+
+    /** Gravado na hora, como as senhas. */
+    private void salvarCartoes() {
+        try {
+            arquivo.salvarCartoes(cartoes.exportar());
+        } catch (IOException erro) {
+            LOG.error("Falha ao gravar os cartões do KScash", erro);
+            servidor.getPlayerList().getPlayers().stream()
+                    .filter(j -> j.hasPermissions(2))
+                    .forEach(j -> j.sendSystemMessage(Component.translatable(
+                            "kscash.gravacao_falhou", String.valueOf(erro.getMessage()))));
+        }
     }
 
     /** A conta, só se o jogador digitou a senha neste caixa e continua junto dele. */

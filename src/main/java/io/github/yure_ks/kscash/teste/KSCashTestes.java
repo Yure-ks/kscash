@@ -76,7 +76,7 @@ public final class KSCashTestes {
     @GameTest(template = "vazio")
     public static void apiAvisaECancela(GameTestHelper ajudante) {
         MinecraftServer servidor = ajudante.getLevel().getServer();
-        Economia economia = new Economia(RegrasEconomia.padrao(),
+        Economia economia = new Economia(RegrasEconomia.padrao().comSaldoInicial(10_000),
                 () -> servidor.overworld().getGameTime(), new AvisosForge());
         KSCashApi api = new ApiKSCash(economia, servidor::isSameThread);
         IdConta jogador = IdConta.jogador(UUID.randomUUID());
@@ -138,6 +138,10 @@ public final class KSCashTestes {
 
         rodar(ajudante, "kscash teste criar " + a, 1);
         rodar(ajudante, "kscash teste criar " + b, 1);
+        // Conta nova começa sem nada; o dinheiro do teste vem do administrador.
+        conferirSaldo(ajudante, servico.economia(), a, 0);
+        rodar(ajudante, "kscash adicionar " + a + " 100", 1);
+        rodar(ajudante, "kscash adicionar " + b + " 100", 1);
         rodar(ajudante, "kscash adicionar " + a + " 50,00", 1);
         rodar(ajudante, "kscash retirar " + a + " 20", 1);
         rodar(ajudante, "kscash teste transferir " + a + " " + b + " K$ 30", 1);
@@ -198,7 +202,8 @@ public final class KSCashTestes {
         EstadoDoTelefone estado = telefone.abrirPeloAtalho(dono).orElseThrow();
         exigir(ajudante, estado.acesso() == EstadoDoTelefone.Acesso.CRIAR_SENHA && estado.ehDono(),
                 "Primeira abertura: " + estado.acesso());
-        exigir(ajudante, temAviso(estado, "boas_vindas"), "Faltou o aviso de boas-vindas");
+        exigir(ajudante, !temAviso(estado, "boas_vindas"),
+                "Conta nova ainda ganha dinheiro ao entrar");
         estado = telefone.criarSenha(dono, "12").orElseThrow();
         exigir(ajudante, estado.erro().equals("kscash.senha.erro.formato"),
                 "Senha curta aceita: " + estado.erro());
@@ -519,8 +524,17 @@ public final class KSCashTestes {
         }
     }
 
+    /** Um jogador novo a quem o administrador deu K$ 100. */
     static ServerPlayer jogadorFalso(GameTestHelper ajudante, ServicoEconomia servico,
                                              String prefixo) {
+        ServerPlayer jogador = jogadorSemDinheiro(ajudante, servico, prefixo);
+        servico.economia().ajustar(IdConta.jogador(jogador.getUUID()), 10_000, "teste",
+                "Dinheiro do teste");
+        return jogador;
+    }
+
+    static ServerPlayer jogadorSemDinheiro(GameTestHelper ajudante, ServicoEconomia servico,
+                                           String prefixo) {
         UUID id = UUID.randomUUID();
         String nome = prefixo + id.toString().substring(0, 8);
         ServerPlayer jogador =

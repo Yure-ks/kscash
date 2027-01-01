@@ -22,8 +22,9 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Grava as senhas ({@code senhas.json}) e os avisos ({@code avisos.json}), separados do
- * dinheiro: restaurar uma cópia da economia não mexe em senhas.
+ * Grava as senhas ({@code senhas.json}), os avisos ({@code avisos.json}) e os números dos
+ * cartões ({@code cartoes.json}), separados do dinheiro: restaurar uma cópia da economia não
+ * mexe neles.
  */
 public final class ArquivoDoTelefone {
     private static final int VERSAO = 1;
@@ -31,18 +32,22 @@ public final class ArquivoDoTelefone {
             new TypeToken<LinkedHashMap<UUID, Senhas.Guardada>>() { }.getType();
     private static final Type AVISOS =
             new TypeToken<LinkedHashMap<UUID, CaixaDeAvisos.Caixa>>() { }.getType();
+    private static final Type CARTOES =
+            new TypeToken<LinkedHashMap<UUID, String>>() { }.getType();
 
     private final Gson gson = new GsonBuilder().disableHtmlEscaping().create();
     private final Path pasta;
     private final Path senhas;
     private final Path senhasAnteriores;
     private final Path avisos;
+    private final Path cartoes;
 
     public ArquivoDoTelefone(Path pasta) {
         this.pasta = pasta;
         this.senhas = pasta.resolve("senhas.json");
         this.senhasAnteriores = pasta.resolve("senhas.bak.json");
         this.avisos = pasta.resolve("avisos.json");
+        this.cartoes = pasta.resolve("cartoes.json");
     }
 
     /**
@@ -102,6 +107,32 @@ public final class ArquivoDoTelefone {
     public void salvarAvisos(Map<UUID, CaixaDeAvisos.Caixa> gravar) throws IOException {
         Files.createDirectories(pasta);
         gravar(avisos, gson.toJsonTree(gravar, AVISOS));
+    }
+
+    /**
+     * Um arquivo de cartões ilegível é guardado à parte e todos recebem um cartão novo no
+     * próximo uso do caixa. A senha continua sendo pedida.
+     */
+    public Map<UUID, String> carregarCartoes() throws IOException {
+        if (!Files.exists(cartoes)) {
+            return new LinkedHashMap<>();
+        }
+        try {
+            Map<UUID, String> lidos = gson.fromJson(dados(cartoes), CARTOES);
+            if (lidos.containsValue(null)) {
+                throw new IOException("cartão sem número");
+            }
+            return lidos;
+        } catch (IOException | RuntimeException erro) {
+            guardarDanificado(cartoes, "cartoes");
+            throw new IOException("cartoes.json ilegível; os cartões antigos foram cancelados",
+                    erro);
+        }
+    }
+
+    public void salvarCartoes(Map<UUID, String> gravar) throws IOException {
+        Files.createDirectories(pasta);
+        gravar(cartoes, gson.toJsonTree(gravar, CARTOES));
     }
 
     private Map<UUID, Senhas.Guardada> lerSenhas(Path origem) throws IOException {

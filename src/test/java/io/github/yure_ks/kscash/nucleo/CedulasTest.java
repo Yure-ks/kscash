@@ -29,7 +29,7 @@ public class CedulasTest {
 
     @Before
     public void preparar() {
-        economia = new Economia(RegrasEconomia.padrao(), () -> tick, new Vigia() {
+        economia = new Economia(RegrasEconomia.padrao().comSaldoInicial(10_000), () -> tick, new Vigia() {
             @Override
             public boolean permitir(Operacao operacao) {
                 return !cancelar;
@@ -221,7 +221,7 @@ public class CedulasTest {
         economia.sacar(pedido(), bia, 1_000);
         tick += Relogio.TICKS_POR_DIA * (Economia.DIAS_DE_RETENCAO + 5L);
         economia.podar();
-        Economia outra = new Economia(RegrasEconomia.padrao(), () -> tick, Vigia.NENHUM);
+        Economia outra = new Economia(RegrasEconomia.padrao().comSaldoInicial(10_000), () -> tick, Vigia.NENHUM);
         outra.restaurar(economia.exportar());
         assertTrue(outra.conferir());
         assertEquals(2_000, outra.depositar(pedido(), ana, List.of(vinte)).total());
@@ -232,7 +232,7 @@ public class CedulasTest {
     public void limiteDoDiaContinuaDepoisDeRecarregar() {
         economia.ajustar(ana, 2_000_000, "admin", "teste");
         economia.sacar(pedido(), ana, 400_000);
-        Economia outra = new Economia(RegrasEconomia.padrao(), () -> tick, Vigia.NENHUM);
+        Economia outra = new Economia(RegrasEconomia.padrao().comSaldoInicial(10_000), () -> tick, Vigia.NENHUM);
         outra.restaurar(economia.exportar());
         assertEquals(100_000, outra.disponivelParaSaque(ana));
     }

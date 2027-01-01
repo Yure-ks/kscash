@@ -12,9 +12,10 @@ import net.minecraft.network.chat.Component;
 /** O menu do caixa: saldo e o que dá para fazer. */
 final class PaginaDoCaixa extends PaginaDoTelefone {
     private static final String[] BOTOES = {"kscash.caixa.sacar", "kscash.caixa.depositar",
-            "kscash.banco.extrato", "kscash.banco.transferir", "kscash.banco.trocar_senha"};
-    private static final int PRIMEIRO = 43;
-    private static final int PASSO = 23;
+            "kscash.banco.extrato", "kscash.banco.transferir", "kscash.banco.trocar_senha",
+            "kscash.caixa.segunda_via"};
+    private static final int PRIMEIRO = 42;
+    private static final int PASSO = 22;
     private static final int ALTURA = 20;
 
     @Override
@@ -62,7 +63,8 @@ final class PaginaDoCaixa extends PaginaDoTelefone {
                     case 1 -> new CaixaDeposito();
                     case 2 -> new BancoExtrato();
                     case 3 -> new BancoDestinatario();
-                    default -> new BancoTrocarSenha();
+                    case 4 -> new BancoTrocarSenha();
+                    default -> new CaixaSegundaVia();
                 });
                 return true;
             }

@@ -24,7 +24,8 @@ public record PedidoDoBanco(Acao acao, UUID pedido, UUID alvo, long valor, Strin
     private static final UUID NENHUM = new UUID(0, 0);
 
     public enum Acao {
-        ATUALIZAR, DESTINATARIOS, TRANSFERIR, PAGAR, RECUSAR, TROCAR_SENHA, SACAR, DEPOSITAR
+        ATUALIZAR, DESTINATARIOS, TRANSFERIR, PAGAR, RECUSAR, TROCAR_SENHA, SACAR, DEPOSITAR,
+        SEGUNDA_VIA
     }
 
     private static PedidoDoBanco novo(Acao acao, UUID pedido, UUID alvo, long valor, String texto,
@@ -66,6 +67,12 @@ public record PedidoDoBanco(Acao acao, UUID pedido, UUID alvo, long valor, Strin
     public static PedidoDoBanco depositar(UUID pedido, List<Integer> notas) {
         return new PedidoDoBanco(Acao.DEPOSITAR, pedido, NENHUM, 0, "", "", "", true,
                 List.copyOf(notas));
+    }
+
+    /** Um cartão novo no lugar do anterior. */
+    public static PedidoDoBanco segundaVia(UUID pedido, String senha) {
+        return new PedidoDoBanco(Acao.SEGUNDA_VIA, pedido, NENHUM, 0, "", senha, "", true,
+                List.of());
     }
 
     /** O mesmo pedido, feito pelo caixa eletrônico. */

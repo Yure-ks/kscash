@@ -1,6 +1,7 @@
 package io.github.yure_ks.kscash.servidor;
 
 import io.github.yure_ks.kscash.nucleo.CaixaDeAvisos;
+import io.github.yure_ks.kscash.nucleo.Cartoes;
 import io.github.yure_ks.kscash.nucleo.Senhas;
 import org.junit.Rule;
 import org.junit.Test;
@@ -9,10 +10,12 @@ import org.junit.rules.TemporaryFolder;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Random;
 import java.util.UUID;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
@@ -30,6 +33,65 @@ public class TelefoneTest {
 
     private Path pasta() {
         return pastas.getRoot().toPath().resolve("kscash");
+    }
+
+    @Test
+    public void cartaoNovoCancelaOAnterior() {
+        Cartoes cartoes = new Cartoes(new Random(1));
+        assertTrue(cartoes.numeroDe(ana).isEmpty());
+        assertFalse(cartoes.vale(ana, null));
+        String primeiro = cartoes.emitir(ana);
+        assertTrue(primeiro.matches("9057[0-9]{12}"));
+        assertTrue(cartoes.vale(ana, primeiro));
+        assertFalse(cartoes.vale(bia, primeiro));
+        String segundo = cartoes.emitir(ana);
+        assertNotEquals(primeiro, segundo);
+        assertFalse(cartoes.vale(ana, primeiro));
+        assertTrue(cartoes.vale(ana, segundo));
+        assertTrue(cartoes.cancelar(ana));
+        assertFalse(cartoes.cancelar(ana));
+        assertFalse(cartoes.vale(ana, segundo));
+        assertEquals("9057 1234 5678 9012", Cartoes.formatar("9057123456789012"));
+    }
+
+    @Test
+    public void duasContasNuncaTemOMesmoNumero() {
+        // Um sorteio que repete o primeiro número antes de dar outro.
+        Random repete = new Random() {
+            private int vezes;
+
+            @Override
+            public int nextInt(int limite) {
+                return vezes++ < 24 ? 0 : 1;
+            }
+        };
+        Cartoes cartoes = new Cartoes(repete);
+        assertNotEquals(cartoes.emitir(ana), cartoes.emitir(bia));
+    }
+
+    @Test
+    public void cartoesSaoGravadosEUmArquivoRuimEPostoDeLado() throws IOException {
+        ArquivoDoTelefone arquivo = new ArquivoDoTelefone(pasta());
+        assertTrue(arquivo.carregarCartoes().isEmpty());
+        Cartoes cartoes = new Cartoes(new Random(1));
+        String numero = cartoes.emitir(ana);
+        arquivo.salvarCartoes(cartoes.exportar());
+        Cartoes relidos = new Cartoes(new Random(2));
+        relidos.restaurar(arquivo.carregarCartoes());
+        assertTrue(relidos.vale(ana, numero));
+
+        Files.writeString(pasta().resolve("cartoes.json"), "{ estragado");
+        try {
+            arquivo.carregarCartoes();
+            fail("Leu um arquivo estragado");
+        } catch (IOException esperado) {
+            assertTrue(esperado.getMessage().contains("cartoes.json"));
+        }
+        assertTrue(arquivo.carregarCartoes().isEmpty());
+        try (var arquivos = Files.list(pasta())) {
+            assertTrue(arquivos.anyMatch(
+                    p -> p.getFileName().toString().startsWith("cartoes-danificado-")));
+        }
     }
 
     @Test
