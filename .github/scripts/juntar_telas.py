@@ -18,16 +18,17 @@ for numero, caminho in enumerate(fotos, 1):
     print(f"{caminho.name}: {largura}x{altura}")
     # O telefone e o caixa ficam no meio da janela; a escala da interface é 2.
     meio_x, meio_y = largura // 2, altura // 2
-    recorte = foto.crop((meio_x - 190, meio_y - 240, meio_x + 190, meio_y + 240))
+    # A largura cabe o telefone deitado (o gráfico da bolsa).
+    recorte = foto.crop((meio_x - 240, meio_y - 240, meio_x + 240, meio_y + 240))
     recortes.append(recorte)
     if numero == 1:
         aviso = foto.crop((largura - 340, 0, largura, 80))
 
 colunas = 6
 linhas = (len(recortes) + colunas - 1) // colunas
-junta = Image.new("RGB", (colunas * 386, linhas * 486 + 86), (255, 0, 255))
+junta = Image.new("RGB", (colunas * 486, linhas * 486 + 86), (255, 0, 255))
 for i, recorte in enumerate(recortes):
-    junta.paste(recorte, (i % colunas * 386, i // colunas * 486))
+    junta.paste(recorte, (i % colunas * 486, i // colunas * 486))
 junta.paste(aviso, (0, linhas * 486))
 
 saida = io.BytesIO()

@@ -22,7 +22,7 @@ final class BolsaInicio extends PaginaDaBolsa {
     }
 
     private static int atalhoX(Telefone telefone, int indice) {
-        return telefone.esquerda() + 4 + indice * 47;
+        return telefone.esquerda() + 1 + indice * 46;
     }
 
     @Override
@@ -67,15 +67,17 @@ final class BolsaInicio extends PaginaDaBolsa {
                     Toque.dentro(mouseX, mouseY, x, Math.max(linhaY, y + LISTA), largura,
                             LINHA - 2) ? Desenho.CARTAO_CLARO : Desenho.CARTAO);
             String preco = Dinheiro.formatar(c.preco());
-            Desenho.linha(g, fonte, c.nome(), x + 4, linhaY + 2, largura - 8, Desenho.TEXTO);
-            String abaixo = c.posicao().quantidade() > 0
-                    ? c.id() + " ×" + c.posicao().quantidade() : c.id();
-            Desenho.linha(g, fonte, abaixo, x + 4, linhaY + 12, 60, Desenho.APAGADO);
+            // Em cima, o nome e quantas o jogador tem; embaixo, código, preço e variação.
+            String minhas = c.posicao().quantidade() > 0 ? "×" + c.posicao().quantidade() : "";
+            g.drawString(fonte, minhas, x + largura - 4 - fonte.width(minhas), linhaY + 2,
+                    Desenho.DESTAQUE, false);
+            Desenho.linha(g, fonte, c.nome(), x + 4, linhaY + 2,
+                    largura - 12 - fonte.width(minhas), Desenho.TEXTO);
+            g.drawString(fonte, c.id(), x + 4, linhaY + 12, Desenho.APAGADO, false);
             String variacao = TextosDaBolsa.variacao(c.variacao());
             g.drawString(fonte, variacao, x + largura - 4 - fonte.width(variacao), linhaY + 12,
                     TextosDaBolsa.cor(c.variacao()), false);
-            // O preço fica no meio da linha de baixo, longe de nomes compridos.
-            g.drawString(fonte, preco, x + largura - 42 - fonte.width(preco), linhaY + 12,
+            g.drawString(fonte, preco, x + largura - 48 - fonte.width(preco), linhaY + 12,
                     Desenho.TEXTO, false);
         }
         g.disableScissor();

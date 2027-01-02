@@ -281,8 +281,9 @@ public final class CapturaDeTelas {
         exigir(ordem != null && ordem.empresa().equals("FSRS") && ordem.quantidade() == 3
                 && ordem.senha().equals("1234") && ordem.limite() > 0,
                 "Pedido de compra errado: " + pedidos);
+        // O limite tem 1% de folga sobre o total mostrado na confirmação.
         tela.receber(ResultadoDoBanco.feito(ordem.pedido(), "1A2B3C4D", 240_000,
-                ordem.limite(), 0));
+                ordem.limite() * 100 / 101, 0));
         exigir(tela.pagina() instanceof BancoRecibo, "O comprovante não apareceu");
     }
 

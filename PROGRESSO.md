@@ -11,7 +11,7 @@ Cada etapa só começa depois que a anterior for validada.
 | 5. Telefone e apps | Tela inicial, senha e notificações | Validada |
 | 6. KSbank | Saldo, transferências e extrato | Validada |
 | 7. Cédulas e caixa | Notas, séries e bloco | Validada (com o ajuste 0.7.1) |
-| 8. Bolsa e inflação | Mercado, carteira, gráficos e índice | Pendente |
+| 8. Bolsa e inflação | Mercado, carteira, gráficos e índice | Parte 1 (bolsa) aguardando validação; parte 2 (inflação) pendente |
 | 9. KSMS | Mensagens | Pendente |
 | 10. Documentação da API | Guia e mod de exemplo | Pendente |
 | 11. Testes e otimização | Correções | Pendente |
@@ -276,3 +276,42 @@ Pedido em 01/01/2027, depois da validação da Etapa 7.
 - Sem administrador ou outros mods, ninguém ganha dinheiro. Isso afeta a bolsa (Etapa 8), que precisa de saldo para comprar ações.
 
 **Validado no jogo por você em 02/01/2027** ("Tudo ok").
+
+## Etapa 8, parte 1 — KS Bolsa com gráficos
+
+**Implementado (versão 0.8.0)**
+
+- App KS Bolsa: lista de empresas, página de cada uma, gráfico (1 dia, 5 dias e tudo) com o telefone deitado, compra, venda, carteira, negócios e notícias.
+- 8 empresas fictícias, com risco baixo, médio ou alto. O preço segue a tendência de cada uma, é puxado de volta para um valor justo e reage a notícias.
+- Comprar sobe o preço e vender desce, pela mesma curva: dividir uma ordem não muda o total.
+- Nenhuma empresa quebra: o preço fica entre 1/5 e 5 vezes o inicial.
+- O servidor calcula o preço e confere a conta, a senha, o saldo e as ações. Pedido repetido não negocia duas vezes.
+- `/kscash mercado` (ver, pausar, retomar, notícia) e o arquivo `bolsa.json`.
+- O arquivo da economia passou para o formato 3: a 0.8.0 lê os anteriores, mas a 0.7 não abre o novo.
+
+**Decisões aprovadas em 02/01/2027**
+
+- A Etapa 8 sai em duas partes: primeiro a bolsa, depois a inflação.
+- Risco moderado.
+- Só ações inteiras, com 1% de corretagem.
+- Confirmação e senha em cada compra e venda.
+
+**Testado (02/01/2027, aqui e no GitHub)**
+
+- 97 testes do núcleo e da gravação (14 novos).
+- 16 testes dentro de um servidor (2 novos: compra e venda pelo telefone e o `bolsa.json`).
+- Fotos automáticas das telas da bolsa. Elas mostraram um botão passando da borda e a quantidade encostando no preço, já corrigidos.
+- Simulação de 1.000.000 de atualizações: comprar na alta para vender logo depois, ou em quedas curtas, dá prejuízo em média (cerca de 2%).
+- Revisão do código de dinheiro feita pelo próprio assistente. A revisão por um segundo agente não rodou (limite de uso).
+
+**Ainda não testado**
+
+- Jogo de verdade, por você.
+- Duas pessoas negociando ao mesmo tempo em um servidor.
+
+**Limites**
+
+- Quem compra barato (até 90% do preço inicial) e espera voltar ao preço inicial ganha cerca de 10% a 12% por operação, na simulação. Não é garantido e pode demorar bastante.
+- Não há limite de ações por jogador; há 1.000 por ordem e 100.000 por empresa.
+- O gráfico guarda os últimos 240 preços (12 dias de Minecraft no ritmo padrão).
+- A inflação ainda não existe: é a parte 2.

@@ -45,6 +45,23 @@ No primeiro uso, depois da senha, o jogador recebe o **cartão KS**. Com o botã
 - Só vale a nota que saiu de um saque. Cópias e notas criadas por comando são recusadas.
 - Depois de 5 envios em 30 segundos, novos envios esperam 2 minutos.
 
+## Usar a KS Bolsa
+
+Abra o app **KS Bolsa** no Ks phone. Ele usa a mesma conta e a mesma senha do KSbank.
+
+- São 8 empresas fictícias. Os preços mudam a cada minuto de jogo e só com alguém conectado.
+- Toque numa empresa para ver o gráfico e toque no gráfico para ampliar (o telefone deita).
+- Compra e venda são de ações inteiras, até 1.000 por vez, com 1% de corretagem em cada uma. O app pede confirmação e senha.
+- Se o preço piorar mais de 1% entre a confirmação e a senha, nada é feito.
+- Carteira, Negócios e Notícias mostram o que você tem, o que já fez e o que mexeu nos preços.
+
+### Ajustar a bolsa
+
+Na primeira abertura, o mundo ganha o arquivo `<mundo>/kscash/bolsa.json`, com o tempo entre as cotações, a corretagem e as empresas. Mudanças valem depois de fechar e abrir o mundo ou reiniciar o servidor. Se o arquivo tiver um erro, ele é mantido, a bolsa usa os valores padrão e o administrador é avisado ao entrar.
+
+- Uma empresa retirada do arquivo fica com o preço parado: quem tem ações só pode vender.
+- Ao mudar o `precoInicial` de uma empresa que já existe, o preço passa a caminhar para o valor novo. Se estiver abaixo de 1/5 ou acima de 5 vezes o novo valor, ele salta para o limite.
+
 ## De onde vem o dinheiro
 
 Contas novas começam com K$ 0. Por enquanto, o dinheiro entra pelo comando `/kscash adicionar`; no futuro, também por outros mods.
@@ -60,6 +77,9 @@ Exigem operador no servidor ou "permitir comandos" no mundo de um jogador.
 | `/kscash retirar <jogador> <valor>` | Retira dinheiro da conta |
 | `/kscash extrato <jogador>` | Últimos 10 movimentos |
 | `/kscash economia` | Contas, total em circulação e conferência |
+| `/kscash mercado` | Preços atuais da bolsa |
+| `/kscash mercado pausar` e `retomar` | Fecha e reabre a bolsa |
+| `/kscash mercado noticia <código> boa\|ruim` | Cria uma notícia que mexe no preço |
 | `/kscash conta migrar <antigo> <novo>` | Passa a conta para o nome novo (pede confirmação) |
 | `/kscash conta redefinir <jogador>` | Apaga a senha do banco; o jogador cria outra |
 | `/kscash teste criar <nome>` | Cria um jogador fictício |
