@@ -10,7 +10,7 @@ Cada etapa só começa depois que a anterior for validada.
 | 4. Persistência e contas | Gravação, cópias e comandos de saldo | Validada |
 | 5. Telefone e apps | Tela inicial, senha e notificações | Validada |
 | 6. KSbank | Saldo, transferências e extrato | Validada |
-| 7. Cédulas e caixa | Notas, séries e bloco | Validada (ajuste 0.7.1 aguardando você) |
+| 7. Cédulas e caixa | Notas, séries e bloco | Validada (com o ajuste 0.7.1) |
 | 8. Bolsa e inflação | Mercado, carteira, gráficos e índice | Pendente |
 | 9. KSMS | Mensagens | Pendente |
 | 10. Documentação da API | Guia e mod de exemplo | Pendente |
@@ -267,7 +267,6 @@ Pedido em 01/01/2027, depois da validação da Etapa 7.
 
 **Ainda não testado**
 
-- Validação no jogo.
 - A cabeça com a aparência de um jogador de verdade (as fotos usam a aparência padrão).
 
 **Limites**
@@ -276,3 +275,4 @@ Pedido em 01/01/2027, depois da validação da Etapa 7.
 - Se o arquivo `cartoes.json` for danificado, os cartões são cancelados e entregues de novo no próximo uso do caixa. A senha continua protegendo a conta.
 - Sem administrador ou outros mods, ninguém ganha dinheiro. Isso afeta a bolsa (Etapa 8), que precisa de saldo para comprar ações.
 
+**Validado no jogo por você em 02/01/2027** ("Tudo ok").
