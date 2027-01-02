@@ -3,6 +3,7 @@ package io.github.yure_ks.kscash.cliente;
 import io.github.yure_ks.kscash.rede.AvisoNovo;
 import io.github.yure_ks.kscash.rede.ContaDoBanco;
 import io.github.yure_ks.kscash.rede.Destinatarios;
+import io.github.yure_ks.kscash.rede.PainelDaBolsa;
 import io.github.yure_ks.kscash.rede.RedeKSCash;
 import io.github.yure_ks.kscash.rede.RespostaDoCaixa;
 import io.github.yure_ks.kscash.rede.RespostaDoTelefone;
@@ -45,6 +46,12 @@ public final class RecebedorDoCliente {
     public static void conta(ContaDoBanco conta) {
         if (Minecraft.getInstance().screen instanceof TelaDoTelefone tela) {
             tela.receber(conta);
+        }
+    }
+
+    public static void bolsa(PainelDaBolsa dados) {
+        if (Minecraft.getInstance().screen instanceof TelaDoTelefone tela) {
+            tela.receber(dados);
         }
     }
 

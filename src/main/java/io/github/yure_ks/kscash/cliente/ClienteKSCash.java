@@ -36,7 +36,7 @@ public final class ClienteKSCash {
         evento.enqueueWork(() -> {
             app("ksbank", 0xFF0F6E56, BancoInicio::new);
             app("ksms", 0xFF185FA5, () -> emBreve("kscash.app.ksms"));
-            app("ksbolsa", 0xFF854F0B, () -> emBreve("kscash.app.ksbolsa"));
+            app("ksbolsa", 0xFF854F0B, BolsaInicio::new);
         });
     }
 

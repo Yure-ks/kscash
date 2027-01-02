@@ -2,7 +2,6 @@ package io.github.yure_ks.kscash.cliente;
 
 import io.github.yure_ks.kscash.api.cliente.PaginaDoTelefone;
 import io.github.yure_ks.kscash.api.cliente.Telefone;
-import io.github.yure_ks.kscash.rede.PedidoDoBanco;
 import io.github.yure_ks.kscash.rede.ResultadoDoBanco;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -25,7 +24,7 @@ final class BancoSenha extends PaginaDoTelefone implements EsperaResultado {
 
     private final Component acao;
     private final Component detalhe;
-    private final BiFunction<UUID, String, PedidoDoBanco> montar;
+    private final BiFunction<UUID, String, ?> montar;
     private final BiConsumer<TelaDoTelefone, ResultadoDoBanco> aoConcluir;
     private final String aguarde;
     /** O mesmo código em todas as tentativas: nunca paga duas vezes. */
@@ -33,17 +32,18 @@ final class BancoSenha extends PaginaDoTelefone implements EsperaResultado {
     private String digitado = "";
     private Component erro;
     private boolean esperando;
+    private Component app = Component.translatable("kscash.app.ksbank");
 
     /** @param pagamento descreve o que será pago; repetições usam o mesmo código */
     BancoSenha(String pagamento, Component acao, Component detalhe,
-               BiFunction<UUID, String, PedidoDoBanco> montar,
+               BiFunction<UUID, String, ?> montar,
                BiConsumer<TelaDoTelefone, ResultadoDoBanco> aoConcluir) {
         this(pagamento, "kscash.banco.enviando", acao, detalhe, montar, aoConcluir);
     }
 
     /** @param aguarde chave do texto mostrado enquanto o servidor não responde */
     BancoSenha(String pagamento, String aguarde, Component acao, Component detalhe,
-               BiFunction<UUID, String, PedidoDoBanco> montar,
+               BiFunction<UUID, String, ?> montar,
                BiConsumer<TelaDoTelefone, ResultadoDoBanco> aoConcluir) {
         this.aguarde = aguarde;
         this.pedido = PedidosSemResposta.codigo(pagamento);
@@ -51,6 +51,12 @@ final class BancoSenha extends PaginaDoTelefone implements EsperaResultado {
         this.detalhe = detalhe;
         this.montar = montar;
         this.aoConcluir = aoConcluir;
+    }
+
+    /** O app que pediu a senha, para o título de uma falha. */
+    BancoSenha noApp(Component nome) {
+        app = nome;
+        return this;
     }
 
     @Override
@@ -163,7 +169,7 @@ final class BancoSenha extends PaginaDoTelefone implements EsperaResultado {
             // Só a mensagem dos envios demais usa o tempo que falta.
             long espera = resultado.espera();
             tela.abrir(BancoRecibo.falha(Component.translatable(resultado.erro(),
-                    String.format("%d:%02d", espera / 60, espera % 60))));
+                    String.format("%d:%02d", espera / 60, espera % 60))).noApp(app));
         }
     }
 }

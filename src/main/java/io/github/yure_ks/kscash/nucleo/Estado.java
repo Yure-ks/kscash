@@ -17,7 +17,7 @@ import java.util.UUID;
 public record Estado(List<Conta> contas, List<Transacao> transacoes, List<PedidoFeito> pedidos,
                      List<CobrancaFeita> cobrancas, Map<UUID, Long> estornado,
                      List<CreditoFeito> creditado, List<ResumoDoDia> dias, long proximoNumero,
-                     List<SerieDeCedulas> series, List<SaqueDoDia> saques) {
+                     List<SerieDeCedulas> series, List<SaqueDoDia> saques, Bolsa bolsa) {
 
     /**
      * @param substituidaPor preenchido quando a conta foi migrada e não vale mais
@@ -52,5 +52,21 @@ public record Estado(List<Conta> contas, List<Transacao> transacoes, List<Pedido
 
     /** Quanto uma conta já sacou num dia de Minecraft, para o limite diário. */
     public record SaqueDoDia(long dia, IdConta conta, long valor) {
+    }
+
+    /** Preços, carteiras, negócios e notícias da KS Bolsa. */
+    public record Bolsa(boolean pausada, List<Titulo> titulos, List<Acoes> acoes,
+                        List<NegocioFeito> negocios, List<Mercado.Noticia> noticias) {
+        public static final Bolsa VAZIA =
+                new Bolsa(false, List.of(), List.of(), List.of(), List.of());
+    }
+
+    public record Titulo(Empresa empresa, double base, double justo, List<Long> historico) {
+    }
+
+    public record Acoes(IdConta conta, String empresa, int quantidade, long custo, long taxas) {
+    }
+
+    public record NegocioFeito(IdConta conta, Mercado.Negocio negocio) {
     }
 }

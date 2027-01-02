@@ -15,6 +15,7 @@ import io.github.yure_ks.kscash.api.Resposta;
 import io.github.yure_ks.kscash.api.Resultado;
 import io.github.yure_ks.kscash.api.Transferencia;
 import io.github.yure_ks.kscash.nucleo.Economia;
+import io.github.yure_ks.kscash.nucleo.Mercado;
 import io.github.yure_ks.kscash.nucleo.Relogio;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -51,6 +52,18 @@ final class Comandos {
                                 .executes(c -> executar(c, Comandos::extrato))))
                 .then(Commands.literal("economia")
                         .executes(c -> executar(c, Comandos::economia)))
+                .then(Commands.literal("mercado")
+                        .executes(c -> executar(c, Comandos::precos))
+                        .then(Commands.literal("pausar")
+                                .executes(c -> registrando(c, (ctx, s) -> pausar(ctx, s, true))))
+                        .then(Commands.literal("retomar")
+                                .executes(c -> registrando(c, (ctx, s) -> pausar(ctx, s, false))))
+                        .then(Commands.literal("noticia")
+                                .then(empresa()
+                                        .then(Commands.literal("boa").executes(c -> registrando(c,
+                                                (ctx, s) -> noticia(ctx, s, true))))
+                                        .then(Commands.literal("ruim").executes(c -> registrando(c,
+                                                (ctx, s) -> noticia(ctx, s, false)))))))
                 .then(Commands.literal("conta")
                         .then(Commands.literal("redefinir")
                                 .then(conta("jogador")
@@ -162,6 +175,34 @@ final class Comandos {
                 ? Component.translatable("kscash.economia.ok")
                 : Component.translatable("kscash.bloqueado",
                 economia.motivoDoBloqueio().orElse("")), false);
+    }
+
+    private static int precos(CommandContext<CommandSourceStack> c, ServicoEconomia s) {
+        Mercado.Painel painel = s.economia().painelDaBolsa(IdConta.EMISSAO);
+        responder(c, Component.translatable(painel.pausada()
+                ? "kscash.mercado.pausado" : "kscash.mercado.aberto"), false);
+        for (Mercado.Cotacao cotacao : painel.cotacoes()) {
+            responder(c, Component.translatable("kscash.mercado.linha", cotacao.id(),
+                    cotacao.nome(), Dinheiro.formatar(cotacao.preco())), false);
+        }
+        return 1;
+    }
+
+    private static int pausar(CommandContext<CommandSourceStack> c, ServicoEconomia s,
+                              boolean pausar) {
+        if (!s.economia().pausarMercado(pausar)) {
+            return falhar(c, Component.translatable("kscash.mercado.sem_mudanca"));
+        }
+        return responder(c, Component.translatable(
+                pausar ? "kscash.mercado.pausado" : "kscash.mercado.aberto"), true);
+    }
+
+    private static int noticia(CommandContext<CommandSourceStack> c, ServicoEconomia s,
+                               boolean boa) {
+        String id = texto(c, "empresa").toUpperCase(Locale.ROOT);
+        return s.economia().noticiaNoMercado(id, boa)
+                ? responder(c, Component.translatable("kscash.mercado.noticia_criada", id), true)
+                : falhar(c, Component.translatable("kscash.mercado.sem_empresa", id));
     }
 
     private static int previaDeMigracao(CommandContext<CommandSourceStack> c,
@@ -323,6 +364,16 @@ final class Comandos {
         return Commands.argument(argumento, StringArgumentType.word())
                 .suggests((c, sugestoes) -> SharedSuggestionProvider.suggest(
                         ServicoEconomia.atual().map(s -> s.economia().nomes()).orElse(List.of()),
+                        sugestoes));
+    }
+
+    private static RequiredArgumentBuilder<CommandSourceStack, String> empresa() {
+        return Commands.argument("empresa", StringArgumentType.word())
+                .suggests((c, sugestoes) -> SharedSuggestionProvider.suggest(
+                        ServicoEconomia.atual()
+                                .map(s -> s.economia().painelDaBolsa(IdConta.EMISSAO).cotacoes()
+                                        .stream().map(Mercado.Cotacao::id).toList())
+                                .orElse(List.of()),
                         sugestoes));
     }
 

@@ -7,5 +7,10 @@ public enum TipoMovimento {
     /** Saldo que virou notas no caixa eletrônico. */
     SAQUE,
     /** Notas que voltaram a ser saldo no caixa eletrônico. */
-    DEPOSITO
+    DEPOSITO,
+    COMPRA_DE_ACOES,
+    VENDA_DE_ACOES,
+    CORRETAGEM,
+    /** Acerto entre contas do sistema, do lucro ou prejuízo de uma venda de ações. */
+    RESULTADO_DE_ACOES
 }

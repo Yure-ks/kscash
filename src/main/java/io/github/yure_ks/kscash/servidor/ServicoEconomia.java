@@ -18,6 +18,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
+import java.util.Random;
 import java.util.UUID;
 
 /** A economia do mundo aberto. Existe do início ao fim do servidor. */
@@ -30,14 +31,25 @@ public final class ServicoEconomia {
     private final Path pasta;
     private final Armazenamento armazenamento;
     private final Persistencia persistencia;
+    /** Por que o bolsa.json não foi usado, ou null. */
+    private final String problemaDaBolsa;
+    private final int ticksPorCotacao;
+    private int ticksSemCotacao;
     /** Notas entraram ou saíram de um inventário desde a última gravação do mundo. */
     private boolean notasPendentes;
 
     private ServicoEconomia(MinecraftServer servidor) {
         this.servidor = servidor;
         this.pasta = servidor.getWorldPath(LevelResource.ROOT).resolve("kscash");
+        ConfiguracaoDaBolsa.Leitura bolsa = ConfiguracaoDaBolsa.carregar(pasta);
+        if (bolsa.problema() != null) {
+            LOG.error("KScash: bolsa.json ignorado: {}", bolsa.problema());
+        }
+        this.problemaDaBolsa = bolsa.problema();
+        this.ticksPorCotacao = bolsa.regras().segundosDeAtualizacao() * 20;
         Economia economia = new Economia(RegrasEconomia.padrao(),
-                () -> servidor.overworld().getGameTime(), new Avisador());
+                () -> servidor.overworld().getGameTime(), new Avisador(), bolsa.regras(),
+                new Random());
         this.armazenamento = new Armazenamento(pasta);
         this.persistencia = new Persistencia(economia, armazenamento);
     }
@@ -84,6 +96,19 @@ public final class ServicoEconomia {
             KSCashAcesso.instalar(null);
             atual = null;
         }
+    }
+
+    /** A cada tick com alguém conectado; sem jogadores, o mercado fica parado. */
+    void tique() {
+        if (!servidor.getPlayerList().getPlayers().isEmpty()
+                && ++ticksSemCotacao >= ticksPorCotacao) {
+            ticksSemCotacao = 0;
+            economia().atualizarMercado();
+        }
+    }
+
+    Optional<String> problemaDaBolsa() {
+        return Optional.ofNullable(problemaDaBolsa);
     }
 
     public Economia economia() {

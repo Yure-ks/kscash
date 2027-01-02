@@ -18,5 +18,11 @@ public enum Resultado {
     CANCELADA,
     NAO_ENCONTRADA,
     /** As contas não fecham; o KScash parou de movimentar dinheiro por segurança. */
-    BLOQUEADO
+    BLOQUEADO,
+    /** Na bolsa, o preço passou do limite aceito por quem pediu. */
+    PRECO_MUDOU,
+    /** A conta não tem tantas ações para vender. */
+    SEM_ACOES,
+    /** A bolsa está pausada ou a empresa não está à venda. */
+    BOLSA_FECHADA
 }

@@ -4,9 +4,12 @@ import io.github.yure_ks.kscash.api.cliente.AppDoTelefone;
 import io.github.yure_ks.kscash.api.cliente.PaginaDoTelefone;
 import io.github.yure_ks.kscash.api.cliente.Telefone;
 import io.github.yure_ks.kscash.nucleo.CaixaDeAvisos;
+import io.github.yure_ks.kscash.nucleo.Mercado;
 import io.github.yure_ks.kscash.rede.ContaDoBanco;
 import io.github.yure_ks.kscash.rede.Destinatarios;
 import io.github.yure_ks.kscash.rede.EstadoDoTelefone;
+import io.github.yure_ks.kscash.rede.PainelDaBolsa;
+import io.github.yure_ks.kscash.rede.PedidoDaBolsa;
 import io.github.yure_ks.kscash.rede.PedidoDoTelefone;
 import io.github.yure_ks.kscash.rede.ResultadoDoBanco;
 import net.minecraft.Util;
@@ -44,6 +47,8 @@ class TelaDoTelefone extends Screen implements Telefone {
     private long recebidoEm;
     private ContaDoBanco banco;
     private List<Destinatarios.Pessoa> pessoas;
+    private Mercado.Painel bolsa;
+    private long bolsaPedidaEm;
 
     TelaDoTelefone(EstadoDoTelefone estado, Consumer<Object> envio) {
         this(Component.literal("Ks phone"), estado, envio);
@@ -84,6 +89,29 @@ class TelaDoTelefone extends Screen implements Telefone {
         return pessoas;
     }
 
+    // ----- KS Bolsa -----
+
+    /** Preços e carteira recebidos do servidor, ou null se ainda não chegaram. */
+    Mercado.Painel bolsa() {
+        return bolsa;
+    }
+
+    /** Pede os preços de novo se já faz alguns segundos; as telas da bolsa chamam sempre. */
+    void acompanharBolsa() {
+        if (Util.getMillis() - bolsaPedidaEm >= 3_000) {
+            pedirBolsa();
+        }
+    }
+
+    void pedirBolsa() {
+        bolsaPedidaEm = Util.getMillis();
+        pedir(PedidoDaBolsa.atualizar());
+    }
+
+    void receber(PainelDaBolsa dados) {
+        bolsa = dados.painel();
+    }
+
     void receber(ContaDoBanco conta) {
         banco = conta;
     }
@@ -113,6 +141,7 @@ class TelaDoTelefone extends Screen implements Telefone {
     /** Depois de um bloqueio ou de uma senha apagada, mostra o motivo na tela de senha. */
     void perderAcesso(AppDoTelefone app) {
         banco = null;
+        bolsa = null;
         inicio();
         abrirApp(app);
     }
@@ -121,6 +150,7 @@ class TelaDoTelefone extends Screen implements Telefone {
     void recomecar(AppDoTelefone app) {
         pilha.clear();
         banco = null;
+        bolsa = null;
         abrirApp(app);
     }
 
@@ -178,12 +208,21 @@ class TelaDoTelefone extends Screen implements Telefone {
 
     // ----- Telefone -----
 
+    /** A largura do aparelho inteiro: de pé ou deitado, conforme a tela aberta. */
+    int larguraDoAparelho() {
+        return pagina().deitado() ? ALTURA : LARGURA;
+    }
+
+    int alturaDoAparelho() {
+        return pagina().deitado() ? LARGURA : ALTURA;
+    }
+
     int aparelhoX() {
-        return (width - LARGURA) / 2;
+        return (width - larguraDoAparelho()) / 2;
     }
 
     int aparelhoY() {
-        return (height - ALTURA) / 2;
+        return (height - alturaDoAparelho()) / 2;
     }
 
     @Override
@@ -198,12 +237,13 @@ class TelaDoTelefone extends Screen implements Telefone {
 
     @Override
     public int largura() {
-        return LARGURA - 2 * BORDA;
+        return larguraDoAparelho() - 2 * BORDA;
     }
 
     @Override
     public int altura() {
-        return ALTURA - 2 * BORDA - BARRA - NAVEGACAO - (pagina().titulo() == null ? 0 : TITULO);
+        return alturaDoAparelho() - 2 * BORDA - BARRA - NAVEGACAO
+                - (pagina().titulo() == null ? 0 : TITULO);
     }
 
     @Override
@@ -249,7 +289,7 @@ class TelaDoTelefone extends Screen implements Telefone {
 
         Component titulo = pagina().titulo();
         if (titulo != null) {
-            Desenho.centrado(g, font, titulo, x + LARGURA / 2, y + BORDA + BARRA + 3,
+            Desenho.centrado(g, font, titulo, x + larguraDoAparelho() / 2, y + BORDA + BARRA + 3,
                     Desenho.DESTAQUE);
         }
         g.enableScissor(esquerda(), topo(), esquerda() + largura(), topo() + altura());
@@ -260,8 +300,9 @@ class TelaDoTelefone extends Screen implements Telefone {
     }
 
     void desenharAparelho(GuiGraphics g, int x, int y) {
-        Desenho.cartao(g, x, y, LARGURA, ALTURA, Desenho.APARELHO);
-        Desenho.cartao(g, x + BORDA, y + BORDA, largura(), ALTURA - 2 * BORDA, Desenho.TELA);
+        Desenho.cartao(g, x, y, larguraDoAparelho(), alturaDoAparelho(), Desenho.APARELHO);
+        Desenho.cartao(g, x + BORDA, y + BORDA, largura(), alturaDoAparelho() - 2 * BORDA,
+                Desenho.TELA);
     }
 
     private void desenharBarra(GuiGraphics g, int x, int y) {
@@ -283,7 +324,7 @@ class TelaDoTelefone extends Screen implements Telefone {
     }
 
     int navegacaoY() {
-        return aparelhoY() + ALTURA - BORDA - NAVEGACAO;
+        return aparelhoY() + alturaDoAparelho() - BORDA - NAVEGACAO;
     }
 
     void desenharNavegacao(GuiGraphics g) {

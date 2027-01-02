@@ -4,6 +4,8 @@ import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import io.github.yure_ks.kscash.KSCash;
+import io.github.yure_ks.kscash.api.IdConta;
+import io.github.yure_ks.kscash.api.Pedido;
 import io.github.yure_ks.kscash.api.TipoMovimento;
 import io.github.yure_ks.kscash.api.cliente.AppsDoTelefone;
 import io.github.yure_ks.kscash.api.cliente.PaginaDoTelefone;
@@ -12,11 +14,21 @@ import io.github.yure_ks.kscash.conteudo.KSCashBlocos;
 import io.github.yure_ks.kscash.conteudo.KSCashItens;
 import io.github.yure_ks.kscash.nucleo.CaixaDeAvisos;
 import io.github.yure_ks.kscash.nucleo.Cedulas;
+import io.github.yure_ks.kscash.nucleo.Economia;
+import io.github.yure_ks.kscash.nucleo.Mercado;
+import io.github.yure_ks.kscash.nucleo.RegrasBolsa;
+import io.github.yure_ks.kscash.nucleo.RegrasEconomia;
+import io.github.yure_ks.kscash.nucleo.Vigia;
 import io.github.yure_ks.kscash.rede.ContaDoBanco;
 import io.github.yure_ks.kscash.rede.Destinatarios;
 import io.github.yure_ks.kscash.rede.EstadoDoTelefone;
+import io.github.yure_ks.kscash.rede.PainelDaBolsa;
+import io.github.yure_ks.kscash.rede.PedidoDaBolsa;
 import io.github.yure_ks.kscash.rede.PedidoDoBanco;
 import io.github.yure_ks.kscash.rede.PedidoDoCaixa;
+import io.github.yure_ks.kscash.rede.ResultadoDoBanco;
+import io.netty.buffer.Unpooled;
+import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
@@ -35,6 +47,7 @@ import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 import java.util.UUID;
 import java.util.function.Consumer;
 
@@ -161,8 +174,116 @@ public final class CapturaDeTelas {
             case 36 -> segundaVia(jogo);
             case 37 -> caixa(jogo, BancoRecibo.sucesso("kscash.caixa.segunda_via_feita", null,
                     List.of(Component.translatable("kscash.caixa.segunda_via_pegue"))));
+            case 38 -> bolsa(jogo, null);
+            case 39 -> bolsa(jogo, new BolsaEmpresa("RFND"));
+            case 40 -> graficoDeitado(jogo);
+            case 41 -> digitar(bolsa(jogo, new BolsaQuantidade("FSRS", true)), "3");
+            case 42 -> bolsa(jogo, new BolsaConfirmacao("FSRS", true, 3));
+            case 43 -> ordemDeCompra(jogo, false);
+            case 44 -> ordemDeCompra(jogo, true);
+            case 45 -> bolsa(jogo, new BolsaCarteira());
+            case 46 -> bolsa(jogo, new BolsaHistorico());
+            case 47 -> bolsa(jogo, new BolsaNoticias());
+            case 48 -> {
+                // Mais do que o saldo paga: o aviso aparece e a tela não avança.
+                TelaDoTelefone tela = bolsa(jogo, new BolsaQuantidade("RFND", true));
+                digitar(tela, "999");
+                tela.keyPressed(GLFW.GLFW_KEY_ENTER, 0, 0);
+                exigir(tela.pagina() instanceof BolsaQuantidade,
+                        "Deu para seguir sem saldo");
+            }
             default -> jogo.stop();
         }
+    }
+
+    private static Mercado.Painel painelDeExemplo;
+
+    /**
+     * Uma bolsa de verdade, com alguns dias de preços e negócios, passada pela mesma
+     * codificação da rede.
+     */
+    private static Mercado.Painel painelDeExemplo() {
+        if (painelDeExemplo != null) {
+            return painelDeExemplo;
+        }
+        long[] tick = {0};
+        Economia economia = new Economia(RegrasEconomia.padrao().comSaldoInicial(1_000_000),
+                () -> tick[0], Vigia.NENHUM, RegrasBolsa.padrao(), new Random(11));
+        IdConta conta = IdConta.jogador(new UUID(0, 1));
+        economia.abrirConta(conta);
+        for (int i = 0; i < 200; i++) {
+            tick[0] += 1_200;
+            economia.atualizarMercado();
+            if (i == 110) {
+                for (String empresa : new String[]{"RFND", "FSRS", "TRGD"}) {
+                    economia.comprarAcoes(new Pedido("kscash", empresa), conta, empresa, 12,
+                            Long.MAX_VALUE);
+                }
+            } else if (i == 170) {
+                economia.venderAcoes(new Pedido("kscash", "venda"), conta, "TRGD", 12, 0);
+                economia.noticiaNoMercado("FRLN", false);
+            } else if (i == 190) {
+                economia.noticiaNoMercado("RFND", true);
+            }
+        }
+        FriendlyByteBuf dados = new FriendlyByteBuf(Unpooled.buffer());
+        new PainelDaBolsa(economia.painelDaBolsa(conta)).escrever(dados);
+        painelDeExemplo = PainelDaBolsa.ler(dados).painel();
+        return painelDeExemplo;
+    }
+
+    private static TelaDoTelefone bolsa(Minecraft jogo, PaginaDoTelefone pagina) {
+        return bolsa(jogo, pagina, pedido -> { });
+    }
+
+    /** Abre a KS Bolsa com os dados de exemplo e, se pedida, uma das telas de dentro. */
+    private static TelaDoTelefone bolsa(Minecraft jogo, PaginaDoTelefone pagina,
+                                        Consumer<Object> envio) {
+        TelaDoTelefone tela = new TelaDoTelefone(estado(EstadoDoTelefone.Acesso.LIBERADO, ""),
+                envio);
+        jogo.setScreen(tela);
+        tela.abrirApp(AppsDoTelefone.todos().get(2));
+        tela.receber(new PainelDaBolsa(painelDeExemplo()));
+        tela.receber(conta());
+        if (pagina != null) {
+            tela.abrir(pagina);
+        }
+        return tela;
+    }
+
+    /** Tocar no gráfico pequeno deita o telefone; voltar põe de pé. */
+    private static void graficoDeitado(Minecraft jogo) {
+        TelaDoTelefone tela = bolsa(jogo, new BolsaEmpresa("FSRS"));
+        tela.mouseClicked(tela.esquerda() + tela.largura() / 2.0, tela.topo() + 60, 0);
+        exigir(tela.pagina() instanceof BolsaGrafico
+                && tela.larguraDoAparelho() > tela.alturaDoAparelho(),
+                "O gráfico não deitou o telefone");
+        tela.voltar();
+        exigir(tela.larguraDoAparelho() < tela.alturaDoAparelho(), "O telefone não levantou");
+        tela.mouseClicked(tela.esquerda() + tela.largura() / 2.0, tela.topo() + 60, 0);
+    }
+
+    /** Confirmação, senha e, se pedido, a resposta do servidor com o comprovante. */
+    private static void ordemDeCompra(Minecraft jogo, boolean responder) {
+        List<Object> pedidos = new ArrayList<>();
+        TelaDoTelefone tela = bolsa(jogo, new BolsaConfirmacao("FSRS", true, 3), pedidos::add);
+        tela.mouseClicked(tela.esquerda() + tela.largura() / 2.0, tela.topo() + 132, 0);
+        exigir(tela.pagina() instanceof BancoSenha, "A confirmação não pediu a senha");
+        if (!responder) {
+            digitar(tela, "12");
+            return;
+        }
+        digitar(tela, "1234");
+        tela.keyPressed(GLFW.GLFW_KEY_ENTER, 0, 0);
+        PedidoDaBolsa ordem = pedidos.stream()
+                .filter(p -> p instanceof PedidoDaBolsa b && b.acao() == PedidoDaBolsa.Acao.COMPRAR)
+                .map(PedidoDaBolsa.class::cast).findFirst().orElse(null);
+        exigir(ordem != null && ordem.empresa().equals("FSRS") && ordem.quantidade() == 3
+                && ordem.senha().equals("1234") && ordem.limite() > 0,
+                "Pedido de compra errado: " + pedidos);
+        tela.receber(ResultadoDoBanco.feito(ordem.pedido(), "1A2B3C4D", 240_000,
+                ordem.limite(), 0));
+        exigir(tela.pagina() instanceof BancoRecibo, "O comprovante não apareceu");
     }
 
     private static BancoSenha senha() {

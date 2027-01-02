@@ -25,6 +25,11 @@ public abstract class PaginaDoTelefone {
     }
 
     /** Devolva true numa tela com campo de texto, para as teclas não fecharem o telefone. */
+    /** Se o aparelho vira de lado nesta tela, para ter mais largura (gráficos). */
+    public boolean deitado() {
+        return false;
+    }
+
     public boolean usaTeclado() {
         return false;
     }

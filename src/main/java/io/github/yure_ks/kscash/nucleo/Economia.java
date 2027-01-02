@@ -29,8 +29,10 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
+import java.util.Random;
 import java.util.UUID;
 import java.util.function.Supplier;
+import java.util.random.RandomGenerator;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -56,6 +58,8 @@ public final class Economia {
     private final Vigia vigia;
 
     private final LivroCaixa livro = new LivroCaixa();
+    /** Preços e carteiras da bolsa; só usado sob o bloqueio desta classe. */
+    private final Mercado mercado;
     private final Map<Pedido, Atendido> atendidos = new HashMap<>();
     private final Map<UUID, Guardada> cobrancas = new LinkedHashMap<>();
     private final Map<UUID, Long> estornado = new HashMap<>();
@@ -73,9 +77,15 @@ public final class Economia {
     private String motivoDoBloqueio;
 
     public Economia(RegrasEconomia regras, Relogio relogio, Vigia vigia) {
+        this(regras, relogio, vigia, RegrasBolsa.padrao(), new Random());
+    }
+
+    public Economia(RegrasEconomia regras, Relogio relogio, Vigia vigia, RegrasBolsa bolsa,
+                    RandomGenerator acaso) {
         this.regras = regras;
         this.relogio = relogio;
         this.vigia = vigia;
+        this.mercado = new Mercado(bolsa, acaso);
     }
 
     // ----- Contas -----
@@ -191,6 +201,7 @@ public final class Economia {
                 ids.add(resposta.id());
             }
             velho.substituidaPor = nova;
+            mercado.migrar(antiga, nova);
             novo.saldoInicial = velho.saldoInicial;
             velho.saldoInicial = 0;
             // O que já foi sacado hoje continua contando no limite da conta nova.
@@ -563,6 +574,212 @@ public final class Economia {
         return notas.stream().mapToLong(m -> 100L * m.valor() * m.quantidade()).sum();
     }
 
+    // ----- Bolsa -----
+
+    /**
+     * Compra ações ao preço do momento, mais a corretagem.
+     *
+     * @param maximo o maior total que quem pediu aceita pagar; acima dele nada é feito
+     */
+    public Resposta comprarAcoes(Pedido pedido, IdConta conta, String empresa, int quantidade,
+                                 long maximo) {
+        if (!pedidoValido(pedido) || !contaValida(conta) || empresa == null) {
+            return Resposta.falha(Resultado.PEDIDO_INVALIDO);
+        }
+        if (quantidade <= 0 || quantidade > Mercado.MAXIMO_POR_ORDEM) {
+            return Resposta.falha(Resultado.VALOR_INVALIDO);
+        }
+        long previsto;
+        synchronized (this) {
+            // Recusas comuns não são guardadas, para o arquivo não crescer à toa.
+            if (!atendidos.containsKey(pedido) && !bloqueada) {
+                Resultado recusa = recusaDeCompra(conta, empresa, quantidade, maximo);
+                if (recusa != null) {
+                    return Resposta.falha(recusa);
+                }
+            }
+            previsto = mercado.existe(empresa) ? mercado.custoDeCompra(empresa, quantidade) : 0;
+        }
+        Operacao operacao = previsto <= 0 ? null : new Operacao(TipoMovimento.COMPRA_DE_ACOES,
+                "kscash", conta, IdConta.INVESTIMENTOS, previsto,
+                "Compra: " + quantidade + " " + empresa);
+        Operacao[] corretagem = {null};
+        UUID[] codigo = {null};
+        Resposta resposta = atender(pedido,
+                assinatura("comprarAcoes", conta, empresa, quantidade, maximo), operacao, () -> {
+                    Resultado recusa = recusaDeCompra(conta, empresa, quantidade, maximo);
+                    if (recusa != null) {
+                        return Resposta.falha(recusa);
+                    }
+                    if (operacao == null
+                            || mercado.custoDeCompra(empresa, quantidade) != operacao.valor()) {
+                        return Resposta.falha(Resultado.PRECO_MUDOU);
+                    }
+                    long taxa = Mercado.taxa(operacao.valor(), mercado.corretagem());
+                    Resposta feita = obrigatorio(operacao);
+                    if (taxa > 0) {
+                        corretagem[0] = corretagem(conta, taxa, empresa);
+                        codigo[0] = obrigatorio(corretagem[0]).id();
+                    }
+                    mercado.comprar(conta, empresa, quantidade, operacao.valor(), taxa,
+                            relogio.tick());
+                    return feita;
+                });
+        if (codigo[0] != null) {
+            avisar(corretagem[0], codigo[0]);
+        }
+        return resposta;
+    }
+
+    /**
+     * Vende ações ao preço do momento; a corretagem sai do que for recebido.
+     *
+     * @param minimo o menor valor líquido que quem pediu aceita receber
+     */
+    public Resposta venderAcoes(Pedido pedido, IdConta conta, String empresa, int quantidade,
+                                long minimo) {
+        if (!pedidoValido(pedido) || !contaValida(conta) || empresa == null) {
+            return Resposta.falha(Resultado.PEDIDO_INVALIDO);
+        }
+        if (quantidade <= 0 || quantidade > Mercado.MAXIMO_POR_ORDEM) {
+            return Resposta.falha(Resultado.VALOR_INVALIDO);
+        }
+        long previsto;
+        synchronized (this) {
+            if (!atendidos.containsKey(pedido) && !bloqueada) {
+                Resultado recusa = recusaDeVenda(conta, empresa, quantidade, minimo);
+                if (recusa != null) {
+                    return Resposta.falha(recusa);
+                }
+            }
+            previsto = mercado.posicao(conta, empresa).quantidade() >= quantidade
+                    ? mercado.valorDeVenda(empresa, quantidade) : 0;
+        }
+        Operacao operacao = previsto <= 0 ? null : new Operacao(TipoMovimento.VENDA_DE_ACOES,
+                "kscash", IdConta.INVESTIMENTOS, conta, previsto,
+                "Venda: " + quantidade + " " + empresa);
+        Operacao[] corretagem = {null};
+        UUID[] codigo = {null};
+        Resposta resposta = atender(pedido,
+                assinatura("venderAcoes", conta, empresa, quantidade, minimo), operacao, () -> {
+                    Resultado recusa = recusaDeVenda(conta, empresa, quantidade, minimo);
+                    if (recusa != null) {
+                        return Resposta.falha(recusa);
+                    }
+                    if (operacao == null
+                            || mercado.valorDeVenda(empresa, quantidade) != operacao.valor()) {
+                        return Resposta.falha(Resultado.PRECO_MUDOU);
+                    }
+                    Mercado.Posicao parte = mercado.parte(conta, empresa, quantidade);
+                    long taxa = Mercado.taxa(operacao.valor(), mercado.corretagem());
+                    // O lucro é dinheiro novo e o prejuízo sai de circulação; a conta de
+                    // investimentos fica sempre igual ao que ainda está investido.
+                    long ganho = operacao.valor() - parte.custo();
+                    if (ganho != 0) {
+                        obrigatorio(new Operacao(TipoMovimento.RESULTADO_DE_ACOES, "kscash",
+                                ganho > 0 ? IdConta.EMISSAO : IdConta.INVESTIMENTOS,
+                                ganho > 0 ? IdConta.INVESTIMENTOS : IdConta.EMISSAO,
+                                Math.abs(ganho), operacao.motivo()));
+                    }
+                    Resposta feita = obrigatorio(operacao);
+                    if (taxa > 0) {
+                        corretagem[0] = corretagem(conta, taxa, empresa);
+                        codigo[0] = obrigatorio(corretagem[0]).id();
+                    }
+                    mercado.vender(conta, empresa, parte, operacao.valor(), taxa, relogio.tick());
+                    return feita;
+                });
+        if (codigo[0] != null) {
+            avisar(corretagem[0], codigo[0]);
+        }
+        return resposta;
+    }
+
+    private Resultado recusaDeCompra(IdConta conta, String empresa, int quantidade, long maximo) {
+        if (!ativa(conta)) {
+            return Resultado.CONTA_INEXISTENTE;
+        }
+        if (mercado.pausada() || !mercado.negociavel(empresa)) {
+            return Resultado.BOLSA_FECHADA;
+        }
+        if (mercado.emitidas(empresa) + quantidade > Mercado.MAXIMO_EMITIDAS) {
+            return Resultado.LIMITE_EXCEDIDO;
+        }
+        long custo = mercado.custoDeCompra(empresa, quantidade);
+        long total = custo + Mercado.taxa(custo, mercado.corretagem());
+        if (total > maximo) {
+            return Resultado.PRECO_MUDOU;
+        }
+        return livro.saldo(conta) < total ? Resultado.SALDO_INSUFICIENTE : null;
+    }
+
+    private Resultado recusaDeVenda(IdConta conta, String empresa, int quantidade, long minimo) {
+        if (!ativa(conta)) {
+            return Resultado.CONTA_INEXISTENTE;
+        }
+        if (mercado.pausada() || !mercado.existe(empresa)) {
+            return Resultado.BOLSA_FECHADA;
+        }
+        if (mercado.posicao(conta, empresa).quantidade() < quantidade) {
+            return Resultado.SEM_ACOES;
+        }
+        long valor = mercado.valorDeVenda(empresa, quantidade);
+        return valor - Mercado.taxa(valor, mercado.corretagem()) < minimo
+                ? Resultado.PRECO_MUDOU : null;
+    }
+
+    private static Operacao corretagem(IdConta conta, long taxa, String empresa) {
+        return new Operacao(TipoMovimento.CORRETAGEM, "kscash", conta, IdConta.EMISSAO, taxa,
+                "Corretagem: " + empresa);
+    }
+
+    /** Para os passos de uma operação já conferida: falhar aqui seria um defeito. */
+    private Resposta obrigatorio(Operacao operacao) {
+        Resposta resposta = efetuar(operacao);
+        if (!resposta.sucesso()) {
+            bloquear("uma operação da bolsa ficou pela metade");
+            throw new IllegalStateException("Operação da bolsa falhou: " + resposta.resultado());
+        }
+        return resposta;
+    }
+
+    /** Um passo dos preços. Com a economia bloqueada, nada muda. */
+    public synchronized Optional<Mercado.Noticia> atualizarMercado() {
+        if (bloqueada || mercado.pausada()) {
+            return Optional.empty();
+        }
+        modificacoes++;
+        return Optional.ofNullable(mercado.atualizar(relogio.tick()));
+    }
+
+    public synchronized boolean mercadoPausado() {
+        return mercado.pausada();
+    }
+
+    /** Por um administrador: fecha ou reabre a bolsa. */
+    public synchronized boolean pausarMercado(boolean pausar) {
+        if (bloqueada || mercado.pausada() == pausar) {
+            return false;
+        }
+        mercado.pausar(pausar);
+        modificacoes++;
+        return true;
+    }
+
+    /** Por um administrador: faz sair uma notícia boa ou ruim de uma empresa. */
+    public synchronized boolean noticiaNoMercado(String empresa, boolean alta) {
+        if (bloqueada || mercado.noticiar(empresa, alta, relogio.tick()) == null) {
+            return false;
+        }
+        modificacoes++;
+        return true;
+    }
+
+    /** Preços, carteira e histórico, como a conta os vê. */
+    public synchronized Mercado.Painel painelDaBolsa(IdConta conta) {
+        return mercado.painel(conta);
+    }
+
     // ----- Cobranças à distância -----
 
     public Resposta criarCobranca(Cobranca cobranca) {
@@ -710,6 +927,9 @@ public final class Economia {
                 != series.values().stream().mapToLong(Serie::valor).sum()) {
             bloquear("as notas em circulação não batem com as séries");
         }
+        if (!bloqueada && livro.saldo(IdConta.INVESTIMENTOS) != mercado.investido()) {
+            bloquear("o dinheiro investido não bate com as carteiras");
+        }
         return !bloqueada;
     }
 
@@ -787,7 +1007,7 @@ public final class Economia {
                         e.getValue()))
                 .toList();
         return new Estado(contas, livro.todas(), pedidos, feitas, new HashMap<>(estornado),
-                creditos, resumos, proximoNumero, emitidas, saques);
+                creditos, resumos, proximoNumero, emitidas, saques, mercado.exportar());
     }
 
     /**
@@ -808,6 +1028,7 @@ public final class Economia {
         series.clear();
         sacado.clear();
         novas.clear();
+        mercado.restaurar(estado.bolsa());
         for (Estado.Conta c : estado.contas()) {
             livro.restaurarSaldo(c.id(), c.saldo());
             if (!c.id().doSistema()) {
@@ -854,7 +1075,8 @@ public final class Economia {
         exigir(estado != null && estado.contas() != null && estado.transacoes() != null
                 && estado.pedidos() != null && estado.cobrancas() != null
                 && estado.estornado() != null && estado.creditado() != null
-                && estado.dias() != null && estado.series() != null && estado.saques() != null,
+                && estado.dias() != null && estado.series() != null && estado.saques() != null
+                && estado.bolsa() != null,
                 "faltam partes");
         Map<IdConta, Estado.Conta> contas = new HashMap<>();
         long soma = 0;
@@ -895,6 +1117,38 @@ public final class Economia {
                 "as notas em circulação não batem com as séries");
         exigir(estado.saques().stream().allMatch(e -> e != null && e.conta() != null
                 && e.valor() >= 0), "saque incompleto");
+        conferirBolsa(estado.bolsa(), contas);
+    }
+
+    private static void conferirBolsa(Estado.Bolsa bolsa, Map<IdConta, Estado.Conta> contas) {
+        exigir(bolsa.titulos() != null && bolsa.acoes() != null && bolsa.negocios() != null
+                && bolsa.noticias() != null, "bolsa incompleta");
+        Set<String> empresas = new HashSet<>();
+        exigir(bolsa.titulos().stream().allMatch(t -> t != null && t.empresa() != null
+                && t.empresa().valida() && empresas.add(t.empresa().id())
+                && t.base() > 0 && t.justo() > 0 && Double.isFinite(t.base())
+                && Double.isFinite(t.justo()) && t.historico() != null
+                && t.historico().stream().allMatch(p -> p != null && p > 0)),
+                "preço da bolsa incompleto");
+        long investido = 0;
+        Map<String, Long> emitidas = new HashMap<>();
+        Set<String> vistas = new HashSet<>();
+        for (Estado.Acoes a : bolsa.acoes()) {
+            exigir(a != null && a.conta() != null && contas.containsKey(a.conta())
+                    && empresas.contains(a.empresa()) && a.quantidade() > 0
+                    && a.quantidade() <= Mercado.MAXIMO_EMITIDAS && a.custo() >= 0
+                    && a.taxas() >= 0 && vistas.add(a.conta() + " " + a.empresa()),
+                    "carteira incompleta ou repetida");
+            exigir(emitidas.merge(a.empresa(), (long) a.quantidade(), Long::sum)
+                    <= Mercado.MAXIMO_EMITIDAS, "ações demais de uma empresa");
+            investido = Math.addExact(investido, a.custo());
+        }
+        exigir(contas.get(IdConta.INVESTIMENTOS).saldo() == investido,
+                "o dinheiro investido não bate com as carteiras");
+        exigir(bolsa.negocios().stream().allMatch(n -> n != null && n.conta() != null
+                && n.negocio() != null && n.negocio().empresa() != null), "negócio incompleto");
+        exigir(bolsa.noticias().stream().allMatch(n -> n != null && n.empresa() != null),
+                "notícia incompleta");
     }
 
     private static void exigir(boolean condicao, String problema) {

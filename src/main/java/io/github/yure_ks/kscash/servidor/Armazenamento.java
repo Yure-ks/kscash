@@ -30,10 +30,11 @@ import java.util.List;
  * kscash/historico/2026-12.jsonl   todas as transações, um arquivo por mês
  * </pre>
  * Versão 1 (até o KScash 0.6): sem notas. Versão 2: com séries de notas e saques do dia.
+ * Versão 3: com a bolsa.
  * Um KScash antigo recusa arquivos mais novos, para não apagar o que não conhece.
  */
 public final class Armazenamento {
-    public static final int VERSAO = 2;
+    public static final int VERSAO = 3;
     public static final int COPIAS = 5;
 
     private static final DateTimeFormatter DATA = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
@@ -201,6 +202,9 @@ public final class Armazenamento {
             if (versao == 1) {
                 dados.add("series", new JsonArray());
                 dados.add("saques", new JsonArray());
+            }
+            if (versao < 3) {
+                dados.add("bolsa", gson.toJsonTree(Estado.Bolsa.VAZIA));
             }
             Estado estado = gson.fromJson(dados, Estado.class);
             Economia.conferirEstado(estado);

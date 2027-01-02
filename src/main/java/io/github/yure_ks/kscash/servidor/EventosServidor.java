@@ -4,6 +4,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
+import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.level.LevelEvent;
@@ -29,6 +30,13 @@ public final class EventosServidor {
         ServicoEconomia.parar();
     }
 
+    @SubscribeEvent
+    public void aoPassarOTempo(TickEvent.ServerTickEvent evento) {
+        if (evento.phase == TickEvent.Phase.END) {
+            ServicoEconomia.atual().ifPresent(ServicoEconomia::tique);
+        }
+    }
+
     /** Grava junto com o mundo. */
     @SubscribeEvent
     public void aoGravarMundo(LevelEvent.Save evento) {
@@ -46,6 +54,8 @@ public final class EventosServidor {
                 if (jogador.hasPermissions(2)) {
                     servico.economia().motivoDoBloqueio().ifPresent(motivo -> jogador
                             .sendSystemMessage(Component.translatable("kscash.bloqueado", motivo)));
+                    servico.problemaDaBolsa().ifPresent(problema -> jogador.sendSystemMessage(
+                            Component.translatable("kscash.bolsa.config_invalida", problema)));
                 }
             });
             // Depois da conta aberta, para o aviso de boas-vindas vir primeiro.

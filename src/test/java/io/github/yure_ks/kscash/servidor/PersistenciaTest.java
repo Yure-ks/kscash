@@ -363,7 +363,7 @@ public class PersistenciaTest {
         var saque = p.economia().sacar(new Pedido("kscash", "s1"), ana, 2_000);
         assertTrue(saque.resposta().sucesso());
         p.salvar();
-        assertTrue(Files.readString(pasta().resolve("economia.json")).contains("\"versao\":2"));
+        assertTrue(Files.readString(pasta().resolve("economia.json")).contains("\"versao\":3"));
 
         Persistencia reaberta = abrir(pasta());
         assertEquals("", reaberta.economia().motivoDoBloqueio().orElse(""));

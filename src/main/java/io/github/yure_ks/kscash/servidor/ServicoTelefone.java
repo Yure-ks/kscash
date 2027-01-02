@@ -49,6 +49,7 @@ public final class ServicoTelefone {
     private final ArquivoDoTelefone arquivo;
     private final ServicoBanco banco;
     private final ServicoCaixa caixa;
+    private final ServicoBolsa bolsa;
     private final Senhas senhas = new Senhas(System::currentTimeMillis);
     private final CaixaDeAvisos avisos = new CaixaDeAvisos();
     /** Jogador → conta do telefone que ele abriu por último. */
@@ -66,6 +67,7 @@ public final class ServicoTelefone {
         this.arquivo = new ArquivoDoTelefone(economia.pasta());
         this.banco = new ServicoBanco(servidor, this.economia, this);
         this.caixa = new ServicoCaixa(servidor, this.economia, this, arquivo);
+        this.bolsa = new ServicoBolsa(servidor, this.economia, this);
     }
 
     public static Optional<ServicoTelefone> atual() {
@@ -74,6 +76,10 @@ public final class ServicoTelefone {
 
     public ServicoBanco banco() {
         return banco;
+    }
+
+    public ServicoBolsa bolsa() {
+        return bolsa;
     }
 
     public ServicoCaixa caixa() {
@@ -160,6 +166,7 @@ public final class ServicoTelefone {
         ultimaTentativa.remove(jogador);
         banco.jogadorSaiu(jogador);
         caixa.jogadorSaiu(jogador);
+        bolsa.jogadorSaiu(jogador);
         pedidos.esquecer(jogador);
     }
 
@@ -496,10 +503,14 @@ public final class ServicoTelefone {
 
     void operacaoConcluida(Operacao operacao) {
         atualizarQuemEstaVendo(operacao.origem().uuid(), operacao.destino().uuid());
-        // Quem saca ou deposita está olhando o caixa: não precisa de aviso.
-        if (operacao.tipo() == TipoMovimento.MIGRACAO || operacao.tipo() == TipoMovimento.SAQUE
-                || operacao.tipo() == TipoMovimento.DEPOSITO) {
-            return;
+        // Quem saca, deposita ou negocia ações está olhando a tela: não precisa de aviso.
+        switch (operacao.tipo()) {
+            case MIGRACAO, SAQUE, DEPOSITO, COMPRA_DE_ACOES, VENDA_DE_ACOES, CORRETAGEM,
+                 RESULTADO_DE_ACOES -> {
+                return;
+            }
+            default -> {
+            }
         }
         String entrada = switch (operacao.tipo()) {
             case SALDO_INICIAL -> "boas_vindas";
@@ -508,14 +519,16 @@ public final class ServicoTelefone {
             case CREDITO -> "credito";
             case ESTORNO -> "estorno_entrada";
             case AJUSTE_ADMINISTRATIVO -> "admin_mais";
-            case MIGRACAO, SAQUE, DEPOSITO -> null;
+            case MIGRACAO, SAQUE, DEPOSITO, COMPRA_DE_ACOES, VENDA_DE_ACOES, CORRETAGEM,
+                 RESULTADO_DE_ACOES -> null;
         };
         String saida = switch (operacao.tipo()) {
             case TRANSFERENCIA -> "enviou";
             case COBRANCA -> "pagamento";
             case ESTORNO -> "estorno_saida";
             case AJUSTE_ADMINISTRATIVO -> "admin_menos";
-            case SALDO_INICIAL, CREDITO, MIGRACAO, SAQUE, DEPOSITO -> null;
+            case SALDO_INICIAL, CREDITO, MIGRACAO, SAQUE, DEPOSITO, COMPRA_DE_ACOES,
+                 VENDA_DE_ACOES, CORRETAGEM, RESULTADO_DE_ACOES -> null;
         };
         avisarDaOperacao(operacao, operacao.destino(), operacao.origem(), entrada);
         avisarDaOperacao(operacao, operacao.origem(), operacao.destino(), saida);

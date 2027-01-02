@@ -17,6 +17,8 @@ final class BancoRecibo extends PaginaDoTelefone {
     private final Component frase;
     private final Long valor;
     private final List<Component> linhas;
+    /** O app em que a falha aconteceu; o comprovante tem título próprio. */
+    private Component app = Component.translatable("kscash.app.ksbank");
 
     private BancoRecibo(boolean deuCerto, Component frase, Long valor, List<Component> linhas) {
         this.deuCerto = deuCerto;
@@ -37,9 +39,14 @@ final class BancoRecibo extends PaginaDoTelefone {
         return new BancoRecibo(false, frase, null, List.of());
     }
 
+    BancoRecibo noApp(Component nome) {
+        app = nome;
+        return this;
+    }
+
     @Override
     public Component titulo() {
-        return Component.translatable(deuCerto ? "kscash.banco.comprovante" : "kscash.app.ksbank");
+        return deuCerto ? Component.translatable("kscash.banco.comprovante") : app;
     }
 
     @Override
